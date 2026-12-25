@@ -132,3 +132,7 @@ python3 tools/gen_audio.py                           # 重新合成音效与 BGM
 - **音频**：`tools/gen_audio.py` 程序合成（音效 + BGM），无第三方采样。
 - **字体**：[思源黑体 Source Han Sans CN Bold](https://github.com/adobe-fonts/source-han-sans) 子集（仅打包游戏文本用到的字符），按 [SIL Open Font License 1.1](assets/fonts/OFL.txt) 分发。
 - **引擎**：[Godot Engine](https://godotengine.org) 4.7。
+
+## License
+
+代码与游戏资源以 [Apache-2.0](LICENSE) 发布；`assets/fonts/` 下的思源黑体子集按 [SIL OFL 1.1](assets/fonts/OFL.txt) 单独分发。
