@@ -163,6 +163,8 @@ func _tick_passive() -> void:
 		queue_redraw()
 	if low_hp and not was_low and pose != null:
 		pose.attack("nova")   # 灯火不灭触发：举灯一亮，不是默默变红
+	if low_hp and not was_low and world != null:
+		world.hero_say(String(hero.get("low_line", "")))
 
 
 func _animate(delta: float) -> void:

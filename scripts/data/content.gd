@@ -42,6 +42,9 @@ const HEROES := {
 		"hp": 118, "speed": 196, "damage": 1.04, "armor": 0.12,
 		"crit": 0.05, "start_weapon": "orbit",
 		"sprite": "sister", "color": Color("d8a45e"), "passive": "lamp",
+	"unlock": 60,
+	"open_line": "别怕，很快就结束了。",
+	"low_line": "名字我记下了。",
 		"zh": "光轮贴身转，站着不动也能磨——最省心的站桩流。"
 	},
 	"dancer": {
@@ -52,6 +55,9 @@ const HEROES := {
 		"crit": 0.20, "start_weapon": "chain",
 		"sprite": "dancer", "color": Color("9d86cc"), "passive": "cadence",
 		"chain_ramp": 0.12,
+		"unlock": 80,
+		"open_line": "铃响三声，你就该散了。",
+		"combo_line": "这杯我请，手别伸过来。",
 		"zh": "先把怪引成一堆，再落雷——跳数越多，伤害越狠。"
 	},
 }

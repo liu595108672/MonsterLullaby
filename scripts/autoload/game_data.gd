@@ -10,6 +10,7 @@ var relics: Array = []           # 已买断的遗物 id
 var relic_picks: Array = []      # 本局携带（上限 relic_slots）
 var relic_slots: int = 1
 var tree_unlocked: Array = []    # 已点亮的星盘节点 id（点亮即永久生效）
+var heroes: Array = ["knight", "mage", "ranger"]   # 已解锁角色 id（无 unlock 字段的角色天生免费）
 var best_time: float = 0.0
 var runs: int = 0
 var wins: int = 0
@@ -64,6 +65,7 @@ func load_save() -> void:
 	relic_picks = cfg.get_value("save", "relic_picks", [])
 	relic_slots = int(cfg.get_value("save", "relic_slots", 1))
 	tree_unlocked = cfg.get_value("save", "tree_unlocked", [])
+	heroes = cfg.get_value("save", "heroes", ["knight", "mage", "ranger"])
 	# 旧版「每局装备 3 个」的字段已废弃，读档时直接忽略
 	runs = int(cfg.get_value("save", "runs", 0))
 	wins = int(cfg.get_value("save", "wins", 0))
@@ -80,6 +82,8 @@ func load_save() -> void:
 		relic_picks = []
 	if typeof(tree_unlocked) != TYPE_ARRAY:
 		tree_unlocked = []
+	if typeof(heroes) != TYPE_ARRAY or heroes.is_empty():
+		heroes = ["knight", "mage", "ranger"]
 
 
 
@@ -92,6 +96,7 @@ func save_game() -> void:
 	cfg.set_value("save", "relic_picks", relic_picks)
 	cfg.set_value("save", "relic_slots", relic_slots)
 	cfg.set_value("save", "tree_unlocked", tree_unlocked)
+	cfg.set_value("save", "heroes", heroes)
 	cfg.set_value("save", "runs", runs)
 	cfg.set_value("save", "wins", wins)
 	cfg.set_value("save", "sfx_on", sfx_on)
@@ -202,6 +207,26 @@ func toggle_relic(id: String) -> String:
 	relic_picks.append(id)
 	save_game()
 	return ""
+
+
+# ------------------------------------------------------------------ 角色解锁
+func hero_unlocked(id: String) -> bool:
+	if not GameContent.HEROES.has(id):
+		return false
+	return not GameContent.HEROES[id].has("unlock") or heroes.has(id)
+
+
+func hero_unlock_cost(id: String) -> int:
+	return int(GameContent.HEROES[id].get("unlock", 0))
+
+
+func unlock_hero(id: String) -> bool:
+	if hero_unlocked(id) or gold < hero_unlock_cost(id):
+		return false
+	gold -= hero_unlock_cost(id)
+	heroes.append(id)
+	save_game()
+	return true
 
 
 # ------------------------------------------------------------------ 技能树（星盘）

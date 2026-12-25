@@ -102,7 +102,7 @@ func _ready() -> void:
 		inst._open_levelup()
 		await get_tree().create_timer(0.5, true).timeout
 	elif _mode == "beam" and _screen == "game":
-		inst.gear_holy_t = 0.0
+		inst.star.holy_t = 0.0
 		await get_tree().create_timer(0.16, true).timeout
 	elif _mode == "boss" and _screen == "game":
 		inst.elapsed = GameContent.RUN_TIME - 0.4

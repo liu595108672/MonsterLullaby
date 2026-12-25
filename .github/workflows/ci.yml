@@ -24,6 +24,14 @@ jobs:
       - name: Import assets
         run: godot --headless --path . --import
 
+      - name: Parse all scripts (full compile, not just loaded scenes)
+        run: |
+          set -o pipefail
+          godot --headless --path . res://tools/parse_check.tscn 2>&1 | tee /tmp/parse.log
+          grep -q "\[PARSE\] checked=" /tmp/parse.log
+          ! grep -qE "failed=[1-9]" /tmp/parse.log
+          ! grep -q "SCRIPT ERROR" /tmp/parse.log
+
       - name: Boot self-check (no script errors)
         run: |
           set -o pipefail

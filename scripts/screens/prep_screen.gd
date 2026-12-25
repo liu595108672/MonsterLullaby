@@ -6,6 +6,8 @@ var sel_hero := "knight"
 var sel_map := "dungeon"
 var hero_buttons: Dictionary = {}
 var map_buttons: Dictionary = {}
+var start_btn: Button
+var warn_label: Label
 
 
 func _ready() -> void:
@@ -97,6 +99,15 @@ func _build() -> void:
 	start.add_theme_stylebox_override("hover", UITheme.panel(Color(0.42, 0.22, 0.13, 1.0), 6, Color("e3c273"), 3))
 	start.pressed.connect(_start_run)
 	add_child(start)
+	start_btn = start
+
+	warn_label = UITheme.label("", 15, Color("d0705a"))
+	warn_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	warn_label.position = Vector2(-260, -56)
+	warn_label.custom_minimum_size = Vector2(520, 0)
+	warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	warn_label.modulate.a = 0.0
+	add_child(warn_label)
 
 	var tip := UITheme.label("WASD / 方向键移动 · 攻击全自动 · ESC 暂停", 14, Color(0.62, 0.57, 0.48))
 	tip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -198,6 +209,15 @@ func _hero_card(hid: String) -> Button:
 	desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	desc.custom_minimum_size = Vector2(250, 0)
 	info.add_child(desc)
+
+	# 未解锁角色：整卡压灰 + 角标
+	if not GameData.hero_unlocked(hid):
+		b.modulate = Color(0.68, 0.66, 0.70, 1.0)
+		var badge := UITheme.label("未解锁 · %d 魂晶" % GameData.hero_unlock_cost(hid), 13, Color("d9b45a"))
+		badge.position = Vector2(252, 8)
+		badge.custom_minimum_size = Vector2(106, 0)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.add_child(badge)
 	return b
 
 
@@ -282,11 +302,17 @@ func _refresh_selection() -> void:
 	for hid in hero_buttons.keys():
 		var b: Button = hero_buttons[hid]
 		var on: bool = String(hid) == sel_hero
-		b.add_theme_stylebox_override("normal", UITheme.panel(
-			Color(0.20, 0.165, 0.135, 1.0) if on else Color(0.115, 0.10, 0.09, 0.96),
-			8, Color("c8a24a") if on else Color(0.34, 0.30, 0.25, 1.0), 3 if on else 2))
-		b.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 8, Color("d8b96a"), 3))
+		var lk: bool = not GameData.hero_unlocked(String(hid))
+		var bg := Color(0.20, 0.165, 0.135, 1.0) if on else Color(0.115, 0.10, 0.09, 0.96)
+		var bd := Color("c8a24a") if on else Color(0.34, 0.30, 0.25, 1.0)
+		if lk:
+			bg = bg * Color(0.55, 0.55, 0.60, 1.0)
+			bd = Color(0.26, 0.24, 0.21, 1.0)
+		b.add_theme_stylebox_override("normal", UITheme.panel(bg, 8, bd, 3 if on else 2))
+		b.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 8, Color("d8b96a") if not lk else Color(0.30, 0.27, 0.22, 1.0), 3))
 		b.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.18, 0.15, 0.12, 1.0), 8, Color("e3c273"), 3))
+	if start_btn != null:
+		start_btn.text = "解锁并出战 · %d 魂晶" % GameData.hero_unlock_cost(sel_hero) if not GameData.hero_unlocked(sel_hero) else "踏 入 地 牢"
 	for mid in map_buttons.keys():
 		var b: Button = map_buttons[mid]
 		var on: bool = String(mid) == sel_map
@@ -298,7 +324,25 @@ func _refresh_selection() -> void:
 
 
 func _start_run() -> void:
+	# 选中未解锁角色时，这个按钮就是解锁入口
+	if not GameData.hero_unlocked(sel_hero):
+		var cost := GameData.hero_unlock_cost(sel_hero)
+		var d: Dictionary = GameContent.HEROES[sel_hero]
+		if not GameData.unlock_hero(sel_hero):
+			_warn("魂晶不足：解锁%s还需 %d 魂晶" % [String(d["name"]), cost - GameData.gold])
+			Sfx.play("ui", -8.0, 0.6)
+			return
+		Sfx.play("coin", -2.0, 1.25)
+		_refresh_selection()
 	GameData.hero_id = sel_hero
 	GameData.map_id = sel_map
 	Sfx.play("ui", -3.0, 0.85)
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
+
+
+func _warn(text: String) -> void:
+	warn_label.text = text
+	warn_label.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(warn_label, "modulate:a", 0.0, 0.6)
