@@ -275,24 +275,25 @@ func _slot(glyph: String, color: Color, lv: int) -> Control:
 	return holder
 
 
-func set_passives(passives: Dictionary) -> void:
+## 被动栏：条目为 {glyph, color, lv}（通用被动 + 职业专属技能合并，player.passive_chips() 产出）
+func set_passives(chips: Array) -> void:
 	var sig := ""
-	for k in passives.keys():
-		sig += "%s%d" % [k, int(passives[k])]
+	for c in chips:
+		sig += "%s%d" % [c["glyph"], int(c["lv"])]
 	if sig == _last_passives:
 		return
 	_last_passives = sig
 	for c in passive_row.get_children():
 		c.queue_free()
-	for pid in passives.keys():
-		var lv := int(passives[pid])
+	for c in chips:
+		var lv := int(c["lv"])
 		if lv <= 0:
 			continue
-		var p: Dictionary = GameContent.PASSIVES[pid]
+		var col: Color = c["color"]
 		var chip := Panel.new()
 		chip.custom_minimum_size = Vector2(34, 26)
-		chip.add_theme_stylebox_override("panel", UITheme.panel(Color(0.10, 0.09, 0.08, 0.85), 4, Color(p["color"], 0.6), 1))
-		var l := UITheme.label("%s%d" % [p["glyph"], lv], 13, p["color"].lightened(0.35))
+		chip.add_theme_stylebox_override("panel", UITheme.panel(Color(0.10, 0.09, 0.08, 0.85), 4, Color(col, 0.6), 1))
+		var l := UITheme.label("%s%d" % [c["glyph"], lv], 13, col.lightened(0.35))
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

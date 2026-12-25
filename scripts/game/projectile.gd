@@ -108,10 +108,13 @@ func _check_hits() -> void:
 		if on_hit != "" and world.has_method("handle_projectile_hit"):
 			world.handle_projectile_hit(on_hit, e, position, damage, depth)
 		world.spawn_spark(position, Color("e8d9a8"), 0.6)
-		pierce -= 1
-		if pierce < 0:
-			_vanish()
-			return
+		# 回旋镖不吃穿透：去程命中再多也必须飞回来（折返时 hit_ids 已清空），
+		# 否则怪一多穿透瞬间耗尽，匕首永远回不来，看起来就像没实装
+		if not returning:
+			pierce -= 1
+			if pierce < 0:
+				_vanish()
+				return
 
 
 func _vanish() -> void:

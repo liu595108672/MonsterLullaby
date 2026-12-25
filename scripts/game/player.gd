@@ -28,6 +28,7 @@ var revives := 0
 var hurt_mult := 1.0
 
 var passives: Dictionary = {}     # id -> 等级
+var skills: Dictionary = {}       # 职业专属技能 id -> 等级
 var weapons: Dictionary = {}      # id -> Weapon
 var weapon_order: Array = []
 
@@ -77,6 +78,14 @@ func recalc(full: bool = false) -> void:
 		var ap: Dictionary = GameContent.PASSIVES[pid]["apply"]
 		for k in ap.keys():
 			m[k] = float(m.get(k, 0.0)) + float(ap[k]) * lv
+	# 职业专属技能的数值行（apply 走同一套 key）
+	for sd in GameContent.HERO_SKILLS.get(hero_id, []):
+		var slv := skill_lv(String(sd["id"]))
+		if slv <= 0:
+			continue
+		var sap: Dictionary = sd.get("apply", {})
+		for k in sap.keys():
+			m[k] = float(m.get(k, 0.0)) + float(sap[k]) * float(slv)
 	_mods = m
 
 	var old_max := max_hp
@@ -100,6 +109,34 @@ func recalc(full: bool = false) -> void:
 func add_passive(pid: String) -> void:
 	passives[pid] = int(passives.get(pid, 0)) + 1
 	recalc()
+
+
+func skill_lv(id: String) -> int:
+	return int(skills.get(id, 0))
+
+
+func add_skill(id: String) -> void:
+	skills[id] = skill_lv(id) + 1
+	recalc()
+
+
+## HUD 被动栏的展示条目：通用被动 + 职业专属技能合并
+func passive_chips() -> Array:
+	var out: Array = []
+	for pid in passives.keys():
+		var lv := int(passives[pid])
+		if lv <= 0:
+			continue
+		var p: Dictionary = GameContent.PASSIVES[String(pid)]
+		out.append({"glyph": p["glyph"], "color": p["color"], "lv": lv})
+	for sid in skills.keys():
+		var slv := int(skills[sid])
+		if slv <= 0:
+			continue
+		for sd in GameContent.HERO_SKILLS.get(hero_id, []):
+			if String(sd["id"]) == String(sid):
+				out.append({"glyph": sd["glyph"], "color": sd["color"], "lv": slv})
+	return out
 
 
 func add_weapon(wid: String) -> void:

@@ -145,6 +145,49 @@ const PASSIVES := {
 		"apply": {"area": 0.10}},
 }
 
+# ---------------------------------------------------------------- 职业专属局内技能
+# 每个职业两条专属卡线（升级三选一只对该职业出现）：一条机制、一条数值。
+# 机制线的运行时数值按「基础+每级增量」写死在挂钩处（world/weapon），
+# detail_per 只是给玩家看的文案；apply 走通用加成 key，随 recalc 合并。
+const HERO_SKILLS := {
+	"knight": [
+		{"id": "knight_riposte", "name": "不屈怒火", "glyph": "怒", "color": Color("c8705a"), "max": 3,
+			"desc": "受到伤害时向四周炸出反击冲击，把贴脸的怪轰开",
+			"detail_per": "伤害 8+6/级 · 半径 64+16/级"},
+		{"id": "knight_bulwark", "name": "钢铁之躯", "glyph": "壁", "color": Color("9aa4ad"), "max": 3,
+			"desc": "减伤 +5%/级，与铁甲共享减伤上限", "apply": {"armor": 0.05}},
+	],
+	"mage": [
+		{"id": "mage_ember", "name": "余烬共鸣", "glyph": "烬", "color": Color("d08055"), "max": 3,
+			"desc": "击杀敌人有概率在其倒下处留下 2 秒火池",
+			"detail_per": "概率 12%+6%/级"},
+		{"id": "mage_catalyst", "name": "灰烬催化", "glyph": "催", "color": Color("e8d493"), "max": 3,
+			"desc": "全部武器伤害 +8%/级", "apply": {"damage": 0.08}},
+	],
+	"ranger": [
+		{"id": "ranger_insight", "name": "弱点洞察", "glyph": "洞", "color": Color("8fae7a"), "max": 3,
+			"desc": "命中时概率洞穿敌人弱点 2 秒，期间受伤 +15%（与灼印/魂印同源）",
+			"detail_per": "概率 18%+7%/级"},
+		{"id": "ranger_wind", "name": "风之行者", "glyph": "风", "color": Color("a8bbb0"), "max": 3,
+			"desc": "移动速度 +6%/级", "apply": {"speed": 0.06}},
+	],
+	"sister": [
+		{"id": "sister_grace", "name": "圣愈之盾", "glyph": "愈", "color": Color("d8a45e"), "max": 3,
+			"desc": "环绕圣盾每次命中概率回复 1 点生命",
+			"detail_per": "概率 14%+6%/级"},
+		{"id": "sister_lamp", "name": "不灭灯焰", "glyph": "灯", "color": Color("e0c060"), "max": 3,
+			"desc": "每秒回复 0.4/级 生命", "apply": {"regen": 0.4}},
+	],
+	"dancer": [
+		{"id": "dancer_overload", "name": "电磁过载", "glyph": "雷", "color": Color("9d86cc"), "max": 3,
+			"desc": "一道雷命中 3 个目标以上时，在落点炸出靛紫冲击",
+			"detail_per": "伤害 8+5/级 · 半径 56+12/级"},
+		{"id": "dancer_voltage", "name": "高压电流", "glyph": "压", "color": Color("b7a0e0"), "max": 3,
+			"desc": "暴击率 +4%/级", "apply": {"crit": 0.04}},
+	],
+}
+
+
 # ---------------------------------------------------------------- 敌人
 const ENEMIES := {
 	"skeleton": {"name": "骷髅兵", "hp": 30.0, "speed": 90.0, "damage": 8.0, "xp": 1.0, "radius": 18.0,

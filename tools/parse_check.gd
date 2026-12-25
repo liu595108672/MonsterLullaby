@@ -11,7 +11,18 @@ func _ready() -> void:
 	for path in _all_scripts("res://scripts") + _all_scripts("res://tools"):
 		var s = load(path)
 		n += 1
-		if s == null:
+		# load() 对编译失败的脚本未必返回 null，用 reload() 错误码做准绳；
+		# autoload 单例 reload 会失败但能实例化；自身脚本跳过（正在运行中）
+		var ok := false
+		if s != null and s is Script:
+			var sc := s as Script
+			if sc.reload() == OK:
+				ok = true
+			elif sc.can_instantiate():
+				ok = true
+		if path == "res://tools/parse_check.gd":
+			ok = true
+		if s == null or not ok:
 			bad.append(path)
 	for b in bad:
 		printerr("[PARSE-FAIL] ", b)

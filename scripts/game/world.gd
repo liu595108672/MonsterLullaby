@@ -206,7 +206,7 @@ func _build_ui() -> void:
 	ui_layer.add_child(pause_ui)
 
 	hud.set_weapons(_weapon_hud())
-	hud.set_passives(player.passives)
+	hud.set_passives(player.passive_chips())
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
 
@@ -240,7 +240,7 @@ func _process(delta: float) -> void:
 	hud.set_xp(xp, xp_need, level)
 	hud.set_stats(elapsed, run_time, kills, gold_earned)
 	hud.set_weapons(_weapon_hud())
-	hud.set_passives(player.passives)
+	hud.set_passives(player.passive_chips())
 	if boss != null and is_instance_valid(boss):
 		hud.set_boss(boss.hp / maxf(boss.max_hp, 1.0), String(boss.data["name"]))
 	elif boss_spawned and boss == null:
@@ -563,6 +563,10 @@ func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: floa
 	var dmg := amount
 	if elapsed < float(e.get_meta("mark_until", 0.0)):
 		dmg *= 1.15
+	# 游侠「弱点洞察」：命中时概率洞穿，2 秒内受伤 +15%（影响后续命中）
+	var insight := player.skill_lv("ranger_insight")
+	if insight > 0 and elapsed >= float(e.get_meta("mark_until", 0.0)) and rng.randf() < 0.18 + 0.07 * float(insight):
+		e.set_meta("mark_until", elapsed + 2.0)
 	var crit := false
 	if rng.randf() < player.crit:
 		dmg *= player.crit_mult
@@ -689,6 +693,10 @@ func spawn_chain(from_pos: Vector2, damage: float, chains: int, chain_range: flo
 	# 「雷音递进」奖赏时刻：一道雷跳满 4 个目标，妖姬说一句
 	if jumps >= 4:
 		hero_say(String(GameContent.HEROES[hero_id].get("combo_line", "")))
+	# 妖姬「电磁过载」：雷链命中 3 目标以上，落点炸冲击
+	var overload := player.skill_lv("dancer_overload")
+	if overload > 0 and jumps >= 3:
+		spawn_nova(anchor, 8.0 + 5.0 * float(overload), (56.0 + 12.0 * float(overload)) * player.area_mult, 520.0, Color("9d86cc"))
 	var fx := FXChain.new()
 	fx_root.add_child(fx)
 	var tint := Color("b7c6e6")
@@ -755,6 +763,10 @@ func on_enemy_died(e: Enemy) -> void:
 	if e.is_elite and GameData.relic_equipped("greedeye"):
 		for i in 3:
 			spawn_pickup("gem", pos + Vector2(rng.randf_range(-46, 46), rng.randf_range(-38, 38)), 3)
+	# 法师「余烬共鸣」：击杀概率留下火池
+	var ember := player.skill_lv("mage_ember")
+	if ember > 0 and rng.randf() < 0.12 + 0.06 * float(ember):
+		spawn_zone(pos, 6.0 + 2.0 * float(ember), (52.0 + 6.0 * float(ember)) * player.area_mult, 2.0, 0.45, Color("e0874a"))
 	star.on_enemy_died(e)
 	hud.set_kills(kills)
 
@@ -790,6 +802,10 @@ func on_player_hurt(amount: float) -> void:
 	shake = maxf(shake, 6.0)
 	_hitstop(55)
 	star.on_player_hurt()
+	# 骑士「不屈怒火」：受击向四周炸反击冲击
+	var riposte := player.skill_lv("knight_riposte")
+	if riposte > 0:
+		spawn_nova(player.position, 8.0 + 6.0 * float(riposte), (64.0 + 16.0 * float(riposte)) * player.area_mult, 560.0, Color("d9c6a0"))
 	spawn_damage_text(player.position + Vector2(0, -40), amount, false)
 	hud.flash_hurt()
 
@@ -856,7 +872,7 @@ func _on_card_picked(index: int) -> void:
 		state = "playing"
 	accept_input = true
 	hud.set_weapons(_weapon_hud())
-	hud.set_passives(player.passives)
+	hud.set_passives(player.passive_chips())
 
 
 func _apply_card(index: int) -> void:
@@ -869,6 +885,9 @@ func _apply_card(index: int) -> void:
 			player.upgrade_weapon(String(c["id"]))
 		"passive":
 			player.add_passive(String(c["id"]))
+		"skill":
+			player.add_skill(String(c["id"]))
+			hud.toast("专属技能：%s" % c["title"])
 		"heal":
 			player.heal(player.max_hp * 0.3)
 		"gold":
@@ -877,7 +896,7 @@ func _apply_card(index: int) -> void:
 	hud.set_xp(xp, xp_need, level)
 	hud.set_stats(elapsed, run_time, kills, gold_earned)
 	hud.set_weapons(_weapon_hud())
-	hud.set_passives(player.passives)
+	hud.set_passives(player.passive_chips())
 
 
 func build_cards() -> Array:
@@ -894,6 +913,11 @@ func build_cards() -> Array:
 		var lvp := int(player.passives.get(pid, 0))
 		if lvp < int(GameContent.PASSIVES[pid]["max"]):
 			pool.append({"type": "passive", "id": pid, "w": 1.35})
+	# 本职业的专属技能线：只对该职业出现在卡池里
+	for sd in GameContent.HERO_SKILLS.get(hero_id, []):
+		var sid := String(sd["id"])
+		if player.skill_lv(sid) < int(sd["max"]):
+			pool.append({"type": "skill", "id": sid, "w": 1.2})
 
 	var cards: Array = []
 	var used: Dictionary = {}
@@ -946,6 +970,20 @@ func _make_card(type: String, id: String) -> Dictionary:
 				"type": type, "id": id, "glyph": p["glyph"], "color": p["color"],
 				"title": "被动 · %s" % p["name"], "subtitle": "等级 %d → %d" % [lv2, lv2 + 1],
 				"desc": String(p["desc"]), "detail": "上限 %d 级" % int(p["max"]),
+			}
+		"skill":
+			var sd: Dictionary = {}
+			for cand in GameContent.HERO_SKILLS[hero_id]:
+				if String(cand["id"]) == id:
+					sd = cand
+					break
+			var lv3 := player.skill_lv(id)
+			var per := String(sd.get("detail_per", ""))
+			var detail := ("%s · 上限 %d 级" % [per, int(sd["max"])]) if per != "" else ("上限 %d 级" % int(sd["max"]))
+			return {
+				"type": type, "id": id, "glyph": sd["glyph"], "color": sd["color"],
+				"title": "专属 · %s" % String(sd["name"]), "subtitle": "等级 %d → %d" % [lv3, lv3 + 1],
+				"desc": String(sd["desc"]), "detail": detail,
 			}
 		"heal":
 			return {
