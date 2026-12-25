@@ -60,6 +60,7 @@ var _stop_until := 0
 var _deferred: Array = []   # 游戏时钟延时事件：暂停/选卡时不流逝（替代 create_timer）
 var autoplay := false
 var godmode := false
+var recycled := 0   # 本次已远敌回收的只数（[SIM] 里可见回收是否在工作）
 var _autoplay_timer := 0.0
 var _log_timer := 0.0
 var _sim_quit_at := 0.0
@@ -265,6 +266,31 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(e):
 			e.tick(delta)
 	_separate()
+	_recycle_far()
+
+
+const RECYCLE_DIST := 980.0   # 视野半对角 ≈735px，超出这个距离的怪玩家已经看不见
+const RECYCLE_RING := 700.0
+
+## 远敌回收：被甩在身后的怪不再占着同屏上限，传回视野外一圈重新进场。
+## 没有它，跑图流会把上限填满看不见的死重量，正面反而刷不出怪。
+func _recycle_far() -> void:
+	if player == null:
+		return
+	var pp := player.position
+	var moved := 0
+	for e in enemies:
+		if moved >= 40:
+			break
+		if not is_instance_valid(e) or bool(e.get("dead")) or e.is_boss:
+			continue
+		if pp.distance_squared_to(e.position) <= RECYCLE_DIST * RECYCLE_DIST:
+			continue
+		var ang := rng.randf() * TAU
+		e.position = pp + Vector2(cos(ang), sin(ang)) * (RECYCLE_RING + rng.randf_range(0.0, 80.0))
+		e.knock = Vector2.ZERO
+		recycled += 1
+		moved += 1
 
 
 func _cleanup_lists() -> void:
@@ -422,13 +448,21 @@ func _spawn_boss() -> void:
 
 func boss_summon(b: Enemy) -> void:
 	var key := _pick_enemy_key()
-	for i in 5:
+	for i in (7 if b.phase2 else 5):
 		var ang := rng.randf() * TAU
 		var pos := b.position + Vector2(cos(ang), sin(ang)) * rng.randf_range(80.0, 170.0)
 		var e := _spawn_enemy(key, pos, false)
 		if e != null:
 			e.knock = Vector2(cos(ang), sin(ang)) * 120.0
 	spawn_spark(b.position, Color("d08055"), 2.0)
+
+
+## BOSS 半血二阶段：由 Enemy.take_damage 触发，这里只负责演出与播报。
+func on_boss_phase2(b: Enemy) -> void:
+	shake = 14.0
+	Sfx.play("boss_roar", -2.0, 0.75, 0.02)
+	spawn_spark(b.position, Color("d05a45"), 3.0)
+	hud.show_banner(String(b.data["name"]) + " 狂怒了", "第二阶段 · 攻势全面提速", 2.6)
 
 
 # ------------------------------------------------------------------ 空间查询
@@ -1394,8 +1428,8 @@ func _autoplay_tick(delta: float) -> void:
 	_log_timer += delta
 	if _log_timer >= 10.0:
 		_log_timer = 0.0
-		print("[SIM] t=%.0f lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d fps=%d" % [
-			elapsed, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, Engine.get_frames_per_second()
+		print("[SIM] t=%.0f lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d recycled=%d fps=%d" % [
+			elapsed, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, recycled, Engine.get_frames_per_second()
 		])
 	if player == null or not player.alive:
 		return

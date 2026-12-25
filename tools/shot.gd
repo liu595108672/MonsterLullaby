@@ -107,6 +107,13 @@ func _ready() -> void:
 	elif _mode == "boss" and _screen == "game":
 		inst.elapsed = GameContent.RUN_TIME - 0.4
 		await get_tree().create_timer(2.2, true).timeout
+	elif _mode == "phase2" and _screen == "game":
+		# 快进到 BOSS 并直接打到半血，抓二阶段横幅与怒色
+		inst.elapsed = GameContent.RUN_TIME - 0.4
+		await get_tree().create_timer(2.2, true).timeout
+		if inst.boss != null and is_instance_valid(inst.boss):
+			inst.boss.take_damage(inst.boss.hp * 0.55, inst.boss.position + Vector2(0, -60), 0.0, false)
+		await get_tree().create_timer(0.35, true).timeout
 	elif _mode == "panel" and _screen == "main_menu":
 		inst.help_panel.visible = true
 		await get_tree().create_timer(0.3, true).timeout

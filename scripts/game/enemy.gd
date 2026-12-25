@@ -32,6 +32,7 @@ var boss_state := "chase"
 var boss_timer := 3.2
 var dash_dir := Vector2.RIGHT
 var summon_cd := 7.0
+var phase2 := false
 
 
 func setup(p_world: Node, p_key: String, pos: Vector2, elite: bool, hp_mult: float, speed_mult: float, tint: Color) -> void:
@@ -127,7 +128,7 @@ func _boss_ai(delta: float, dir: Vector2, dist: float) -> float:
 		"chase":
 			if boss_timer <= 0.0 and dist < 620.0:
 				boss_state = "windup"
-				boss_timer = 0.8
+				boss_timer = 0.5 if phase2 else 0.8
 				Sfx.play("boss_roar", -10.0, 1.3, 0.05)
 				if pose != null:
 					pose.attack("nova")   # 蓄力→前冲，别无声无息贴脸
@@ -135,16 +136,16 @@ func _boss_ai(delta: float, dir: Vector2, dist: float) -> float:
 			mult = 0.0
 			if boss_timer <= 0.0:
 				boss_state = "dash"
-				boss_timer = 0.55
+				boss_timer = 0.7 if phase2 else 0.55
 				dash_dir = dir
 		"dash":
 			mult = 0.0
-			position += dash_dir * speed * 7.0 * delta
+			position += dash_dir * speed * (9.5 if phase2 else 7.0) * delta
 			if boss_timer <= 0.0:
 				boss_state = "chase"
-				boss_timer = randf_range(2.4, 3.4)
+				boss_timer = randf_range(1.4, 2.0) if phase2 else randf_range(2.4, 3.4)
 	if summon_cd <= 0.0:
-		summon_cd = 9.0
+		summon_cd = 5.0 if phase2 else 9.0
 		world.boss_summon(self)
 	return speed * mult
 
@@ -160,6 +161,8 @@ func _animate(delta: float, dir: Vector2) -> void:
 		tint = Color(1.85, 1.72, 1.58)
 	elif is_boss and boss_state == "windup":
 		tint = Color(1.32, 0.92, 0.84)
+	elif is_boss and phase2:
+		tint = Color(1.22, 0.84, 0.80)   # 二阶段常驻怒色
 	elif is_elite:
 		tint = tint * Color(1.16, 0.94, 0.92)
 	pose.modulate = tint
@@ -175,6 +178,9 @@ func take_damage(amount: float, from_pos: Vector2, knock_force: float, crit: boo
 		return
 	hp -= amount
 	flash = 0.11
+	# BOSS 半血转阶段：攻势全面提速，转场只发生一次
+	if is_boss and not phase2 and hp > 0.0 and hp <= max_hp * 0.5:
+		_enter_phase2()
 	if pose != null:
 		pose.hurt(position - from_pos)
 	if knock_force > 0.0:
@@ -187,6 +193,13 @@ func take_damage(amount: float, from_pos: Vector2, knock_force: float, crit: boo
 		Sfx.play("hit_crit", -7.0, 1.0, 0.12)
 	if hp <= 0.0:
 		_die()
+
+
+func _enter_phase2() -> void:
+	phase2 = true
+	speed *= 1.25
+	flash = 0.4
+	world.on_boss_phase2(self)
 
 
 func _die() -> void:
