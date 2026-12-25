@@ -69,8 +69,8 @@ const WEAPONS := {
 		"name": "长剑挥砍", "kind": "melee_arc",
 		"glyph": "剑", "color": Color("d9c6a0"), "icon": "",
 		"desc": "朝面向方向挥出弧形刀气，近身清场。",
-		"base": {"damage": 26.0, "cooldown": 0.95, "range": 96.0, "arc": 120.0, "knock": 150.0},
-		"growth": {"damage": 7.0, "cooldown": -0.05, "range": 11.0, "arc": 6.0, "knock": 20.0},
+		"base": {"damage": 26.0, "cooldown": 0.95, "range": 140.0, "arc": 120.0, "knock": 150.0},
+		"growth": {"damage": 7.0, "cooldown": -0.05, "range": 14.0, "arc": 6.0, "knock": 20.0},
 		"stat_text": {"damage": "伤害", "range": "范围", "cooldown": "冷却"},
 	},
 	"bolt": {
