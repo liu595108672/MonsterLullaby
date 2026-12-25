@@ -48,10 +48,11 @@ const RIGS := {
 				Vector2(372, 302), Vector2(432, 296), Vector2(436, 350), Vector2(438, 402),
 				Vector2(430, 424), Vector2(374, 428),
 			]},
-			# 胸口垫底：剑被抬起后露出，填充躯干上切掉的剑形缺口（错位采样左胸甲）
-			{"bone": "body", "z": 2, "uv_off": Vector2(-70, 0), "poly": [
-				Vector2(296, 322), Vector2(356, 322), Vector2(362, 400), Vector2(352, 440),
-				Vector2(360, 492), Vector2(300, 492), Vector2(300, 420), Vector2(292, 370),
+			# 胸口垫底：剑被抬起后露出，填充躯干上切掉的剑形缺口。
+			# 以缺口左边界 x=300 为镜轴做镜像采样（接缝纹理连续），右缘伸到臂后补空隙
+			{"bone": "body", "z": 2, "uv_mirror_x": 300.0, "poly": [
+				Vector2(294, 318), Vector2(392, 288), Vector2(396, 420), Vector2(380, 470),
+				Vector2(358, 492), Vector2(300, 492), Vector2(300, 420), Vector2(292, 370),
 			]},
 			{"bone": "body", "z": 1, "color": Color("3b3029"), "poly": [
 				Vector2(185, 440), Vector2(400, 440), Vector2(410, 520), Vector2(395, 560),

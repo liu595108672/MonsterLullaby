@@ -93,6 +93,13 @@ func setup(key: String, body_h: float) -> void:
 				for p in pts:
 					uv.append(p + off)
 				poly.uv = uv
+			elif pd.has("uv_mirror_x"):
+				# 镜像采样：以 x=axis 为镜轴，接缝处与原图纹理对齐（胸口缺口垫底用）
+				var mx: float = float(pd["uv_mirror_x"])
+				var uvm := PackedVector2Array()
+				for p in pts:
+					uvm.append(Vector2(2.0 * mx - p.x, p.y))
+				poly.uv = uvm
 			else:
 				poly.uv = pts
 		skel.add_child(poly)
@@ -240,12 +247,16 @@ func _ease_out(t: float) -> float:
 
 
 # ---------------- 铁皮骑士：重甲、沉重、大开大合
+## 持剑备战姿：手臂前举、剑斜指前方（原画垂剑在腰侧，在游戏尺寸下像插在腰间）
+const KNIGHT_ARM_READY := -0.40
+
+
 func _knight_idle() -> void:
 	var t := clock
 	_shift("body", Vector2(0.0, sin(t * 2.2) * 5.0))
 	_rot("body", sin(t * 1.1) * 0.02)
 	_rot("head", sin(t * 1.3 + 0.6) * 0.03 - 0.02)
-	_rot("arm_front", sin(t * 2.2 + 0.8) * 0.035)
+	_rot("arm_front", KNIGHT_ARM_READY + sin(t * 2.2 + 0.8) * 0.035)
 	_rot("arm_back", sin(t * 2.2) * 0.04)
 	_rot("cape_l", sin(t * 1.4 + 0.3) * 0.06 + 0.02)
 	_rot("cape_r", sin(t * 1.4 + 1.2) * 0.06)
@@ -259,7 +270,7 @@ func _knight_walk(r: float) -> void:
 	_rot("body", 0.05 + 0.03 * r + sin(p * 2.0) * 0.015)
 	_shift("body", Vector2(sin(p) * 5.0, -absf(sin(p)) * (9.0 + 5.0 * r)))
 	_rot("head", -0.04 - sin(p * 2.0) * 0.02)
-	_rot("arm_front", -sin(p) * 0.14)
+	_rot("arm_front", KNIGHT_ARM_READY - sin(p) * 0.08)
 	_rot("arm_back", sin(p) * 0.30)
 	_rot("cape_l", sin(p * 2.0 + 0.5) * 0.07 + 0.05)
 	_rot("cape_r", sin(p * 2.0 + 1.3) * 0.07 + 0.06)
@@ -275,23 +286,24 @@ func _knight_attack() -> void:
 	var body_back := -0.075
 	var body_hit := 0.16
 	var lunge := 12.0
+	# 基础层已经加了 KNIGHT_ARM_READY（持剑姿），这里都是相对它的增量
 	if t < w:
 		var k: float = _ease_out(t / maxf(w, 0.001))
-		_rot("arm_front", arm_peak * k)
+		_rot("arm_front", lerpf(KNIGHT_ARM_READY, arm_peak, k) - KNIGHT_ARM_READY)
 		_rot("body", body_back * k)
 		_rot("head", -0.05 * k)
 		_shift("body", Vector2(-5.0 * k, -2.0 * k))
 	elif t < w + st:
 		var k2: float = (t - w) / maxf(st, 0.001)
 		var e: float = _ease_out(k2)
-		_rot("arm_front", lerpf(arm_peak, arm_hit, e))
+		_rot("arm_front", lerpf(arm_peak, arm_hit, e) - KNIGHT_ARM_READY)
 		_rot("body", lerpf(body_back, body_hit, e))
 		_rot("head", lerpf(-0.05, 0.03, e))
 		_shift("body", Vector2(lerpf(-5.0, lunge, e), -3.0 * sin(k2 * PI)))
 	else:
 		var k3: float = clampf((t - w - st) / maxf(r, 0.001), 0.0, 1.0)
 		var e3: float = _ease_out(k3)
-		_rot("arm_front", lerpf(arm_hit, 0.0, e3))
+		_rot("arm_front", lerpf(arm_hit, KNIGHT_ARM_READY, e3) - KNIGHT_ARM_READY)
 		_rot("body", lerpf(body_hit, 0.0, e3))
 		_rot("head", lerpf(0.03, 0.0, e3))
 		_shift("body", Vector2(lerpf(lunge, 0.0, e3), 0.0))
