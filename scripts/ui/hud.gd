@@ -15,6 +15,7 @@ var kills_label: Label
 var gold_label: Label
 var weapon_row: HBoxContainer
 var passive_row: HBoxContainer
+var active_row: HBoxContainer
 var boss_bg: Panel
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
@@ -27,6 +28,7 @@ var _banner_tween: Tween
 var _toast_tween: Tween
 var _last_weapons := ""
 var _last_passives := ""
+var _last_active := ""
 
 
 func _ready() -> void:
@@ -168,6 +170,14 @@ func _build() -> void:
 	xp_bar.value = 0
 	bottom.add_child(xp_bar)
 
+	# ---------------- 左下：主动技能（Q / E，次数有限）
+	active_row = HBoxContainer.new()
+	active_row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	active_row.position = Vector2(26, -84)
+	active_row.add_theme_constant_override("separation", 10)
+	active_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(active_row)
+
 	# ---------------- 横幅
 	banner_title = UITheme.title("", 40, Color(0.96, 0.90, 0.78))
 	banner_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -276,6 +286,43 @@ func _slot(glyph: String, color: Color, lv: int) -> Control:
 
 
 ## 被动栏：条目为 {glyph, color, lv}（通用被动 + 职业专属技能合并，player.passive_chips() 产出）
+## 主动技能栏：两格 {key, glyph, color, charges}（player 槽位由 world._active_slots 产出）
+func set_active(slots: Array) -> void:
+	var sig := ""
+	for s in slots:
+		sig += "%s%s%d" % [String(s.get("key", "")), String(s.get("glyph", "")), int(s.get("charges", 0))]
+	if sig == _last_active:
+		return
+	_last_active = sig
+	for c in active_row.get_children():
+		c.queue_free()
+	for s in slots:
+		var col: Color = s["color"]
+		var ch := int(s["charges"])
+		var spent := ch <= 0
+		var holder := Panel.new()
+		holder.custom_minimum_size = Vector2(84, 44)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_theme_stylebox_override("panel", UITheme.panel(
+			Color(0.10, 0.09, 0.08, 0.86), 6,
+			Color(col, 0.65) if not spent else Color(col, 0.22), 2))
+		if spent:
+			holder.modulate = Color(1, 1, 1, 0.45)
+		var key := UITheme.label(String(s["key"]), 12, Color(0.78, 0.72, 0.60))
+		key.position = Vector2(7, 2)
+		holder.add_child(key)
+		var g := UITheme.label(String(s["glyph"]), 21, col.lightened(0.35) if not spent else Color(0.55, 0.53, 0.50))
+		g.position = Vector2(9, 13)
+		holder.add_child(g)
+		var cnt := UITheme.label("×%d" % ch, 13, Color(0.95, 0.90, 0.80) if not spent else Color(0.5, 0.48, 0.45))
+		cnt.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		cnt.position = Vector2(-34, 2)
+		cnt.custom_minimum_size = Vector2(28, 16)
+		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		holder.add_child(cnt)
+		active_row.add_child(holder)
+
+
 func set_passives(chips: Array) -> void:
 	var sig := ""
 	for c in chips:

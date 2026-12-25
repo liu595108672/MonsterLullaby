@@ -62,6 +62,12 @@ var autoplay := false
 var godmode := false
 var recycled := 0   # 本次已远敌回收的只数（[SIM] 里可见回收是否在工作）
 var say_cd := 0.0   # 台词气泡冷却：低血/满跳触发共用，避免刷屏
+# ---- 主动技能（保命，Q/E 释放，每局次数有限）
+var active_charges: Array = [0, 0]
+var active_cd := 0.0
+var _slow_t := 0.0        # 时之禁锢：全场减速剩余时间
+var _slow_mult := 1.0
+var _test_actives := false
 # ---- 职业专属机制线的计时器（对应技能点亮后才开始 tick）
 var hs_aegis_t := 10.0
 var hs_stomp_t := 4.0
@@ -87,6 +93,7 @@ func _ready() -> void:
 	map_data = GameContent.MAPS[map_id]
 	autoplay = OS.get_cmdline_args().has("--autoplay")
 	godmode = OS.get_cmdline_args().has("--godmode")
+	_test_actives = OS.get_cmdline_args().has("--actives")
 	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=480 到点退出
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--hero="):
@@ -95,10 +102,14 @@ func _ready() -> void:
 			Engine.time_scale = maxf(0.5, float(a.split("=")[1]))
 		elif a.begins_with("--simsec="):
 			_sim_quit_at = float(a.split("=")[1])
+		elif a.begins_with("--activepick="):
+			# 测试用：临时改本局携带的主动技能（不写存档）
+			GameData.active_picks = Array(a.split("=")[1].split(","))
 
 	_build_background()
 	_build_player()
 	star = StarTree.new(self)
+	_init_actives()
 	_build_camera()
 	_build_ui()
 	Sfx.start_music()
@@ -219,6 +230,7 @@ func _build_ui() -> void:
 
 	hud.set_weapons(_weapon_hud())
 	hud.set_passives(player.passive_chips())
+	hud.set_active(_active_slots())
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
 
@@ -235,6 +247,7 @@ func _process(delta: float) -> void:
 		text_timer = 0.0
 		text_budget = 10
 	say_cd = maxf(0.0, say_cd - delta)
+	active_cd = maxf(0.0, active_cd - delta)
 	_update_hero_skills(delta)
 
 	if state != "playing":
@@ -267,6 +280,13 @@ func _process(delta: float) -> void:
 
 	if autoplay:
 		_autoplay_tick(delta)
+	# --actives：开局依次把两个槽位的主动技能各放一次（验收用）
+	if _test_actives and elapsed > 1.2:
+		_test_actives = false
+		active_cd = 0.0
+		use_active(0)
+		active_cd = 0.0
+		use_active(1)
 
 
 func _physics_process(delta: float) -> void:
@@ -279,6 +299,16 @@ func _physics_process(delta: float) -> void:
 			e.tick(delta)
 	_separate()
 	_recycle_far()
+	# 时之禁锢：全场减速（每帧压住 move_mult，敌人自己的恢复逻辑追不上来）
+	if _slow_t > 0.0:
+		_slow_t = maxf(0.0, _slow_t - delta)
+		for e in enemies:
+			if not is_instance_valid(e) or bool(e.get("dead")):
+				continue
+			var m := _slow_mult
+			if e.is_boss:
+				m = lerpf(1.0, _slow_mult, 0.35)   # BOSS 减速打折
+			e.move_mult = minf(e.move_mult, m)
 
 
 const RECYCLE_DIST := 980.0   # 视野半对角 ≈735px，超出这个距离的怪玩家已经看不见
@@ -803,6 +833,108 @@ func collect_pickup(p: Pickup) -> void:
 		Sfx.play("coin", -9.0, 1.0, 0.08)
 
 
+# ------------------------------------------------------------------ 主动技能（保命）
+func _init_actives() -> void:
+	active_charges.clear()
+	for i in 2:
+		var sid := String(GameData.active_picks[i]) if i < GameData.active_picks.size() else ""
+		var d: Dictionary = GameContent.ACTIVE_SKILLS.get(sid, {})
+		active_charges.append(int(d.get("charges", 0)))
+
+
+## HUD 用：两个槽位的 键位 / id / 图标 / 颜色 / 名称 / 剩余次数
+func _active_slots() -> Array:
+	var out: Array = []
+	var keys := ["Q", "E"]
+	for i in 2:
+		var sid := String(GameData.active_picks[i]) if i < GameData.active_picks.size() else ""
+		var d: Dictionary = GameContent.ACTIVE_SKILLS.get(sid, {})
+		out.append({
+			"key": keys[i], "id": sid,
+			"glyph": String(d.get("glyph", "？")), "color": d.get("color", Color(0.5, 0.5, 0.5)),
+			"name": String(d.get("name", "空")),
+			"charges": int(active_charges[i]) if i < active_charges.size() else 0,
+		})
+	return out
+
+
+## 释放槽位 slot（0=Q / 1=E）的主动技能
+func use_active(slot: int) -> void:
+	if state != "playing" or active_cd > 0.0 or slot < 0 or slot > 1:
+		return
+	if slot >= GameData.active_picks.size():
+		return
+	var sid := String(GameData.active_picks[slot])
+	var d: Dictionary = GameContent.ACTIVE_SKILLS.get(sid, {})
+	if d.is_empty():
+		return
+	if int(active_charges[slot]) <= 0:
+		hud.toast("「%s」次数已用尽" % String(d["name"]))
+		return
+	active_charges[slot] = int(active_charges[slot]) - 1
+	active_cd = 0.35
+	_apply_active(sid)
+	hud.toast("释放「%s」 · 剩余 %d 次" % [String(d["name"]), int(active_charges[slot])])
+	hud.set_active(_active_slots())
+
+
+func _apply_active(sid: String) -> void:
+	match sid:
+		"aegis":
+			player.iframes = maxf(player.iframes, 3.0)
+			spawn_nova(player.position, 0.0, 130.0, 480.0, Color("e3c273"))
+			spawn_spark(player.position, Color("f7e9b8"), 2.0)
+			shake = maxf(shake, 4.0)
+			Sfx.play("revive", -4.0, 1.1, 0.03)
+		"heal":
+			var amt := player.max_hp * 0.45
+			player.heal(amt)
+			spawn_nova(player.position, 0.0, 110.0, 460.0, Color("8fb89a"))
+			var t := FXText.new()
+			fx_root.add_child(t)
+			t.setup(player.position + Vector2(0, -56), "+%d" % int(round(amt)), Color("8fe0a0"), 22, 30.0)
+			Sfx.play("levelup", -8.0, 1.3, 0.05)
+		"dash":
+			var dir: Vector2 = player.facing
+			if dir.length_squared() < 0.01:
+				dir = Vector2.RIGHT
+			dir = dir.normalized()
+			var from := player.position
+			player.iframes = maxf(player.iframes, 0.8)
+			player.position += dir * 240.0
+			for i in 5:
+				spawn_spark(from.lerp(player.position, float(i) / 4.0), Color("9cc4bd"), 1.0 + 0.2 * float(i))
+			Sfx.play("swing", -4.0, 1.5, 0.05)
+		"freeze":
+			_slow_t = 5.0
+			_slow_mult = 0.3
+			spawn_nova(player.position, 0.0, 560.0, 1100.0, Color("9d86cc"))
+			shake = maxf(shake, 3.0)
+			Sfx.play("boss_roar", -8.0, 1.6, 0.03)
+		"shockwave":
+			var rad := 360.0
+			for e in neighbors(player.position, rad + 60.0):
+				if not is_instance_valid(e) or bool(e.get("dead")):
+					continue
+				if e.position.distance_to(player.position) <= rad + float(e.get("radius")):
+					damage_enemy(e, 45.0 * player.damage_mult, player.position, 520.0)
+			spawn_nova(player.position, 0.0, rad, 720.0, Color("d08055"))
+			spawn_spark(player.position, Color("ffd0a0"), 1.8)
+			shake = maxf(shake, 6.0)
+			Sfx.play("explode", -4.0, 1.1, 0.04)
+		"judgment":
+			var radj := 480.0
+			for e in neighbors(player.position, radj + 60.0):
+				if not is_instance_valid(e) or bool(e.get("dead")):
+					continue
+				if e.position.distance_to(player.position) <= radj + float(e.get("radius")):
+					damage_enemy(e, 140.0 * player.damage_mult, player.position, 380.0)
+			spawn_nova(player.position, 0.0, radj, 1300.0, Color("f0d79a"))
+			spawn_spark(player.position, Color("fff3cc"), 2.4)
+			shake = maxf(shake, 10.0)
+			Sfx.play("explode", -2.0, 0.7, 0.03)
+
+
 # ------------------------------------------------------------------ 敌人死亡
 func on_enemy_died(e: Enemy) -> void:
 	kills += 1
@@ -1122,6 +1254,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif state == "paused":
 			toggle_pause(false)
 			get_viewport().set_input_as_handled()
+		return
+	# 主动技能：Q / E（备用键 J / K）
+	if state == "playing":
+		if event.is_action_pressed("active_1"):
+			use_active(0)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("active_2"):
+			use_active(1)
+			get_viewport().set_input_as_handled()
 
 
 func toggle_pause(on: bool) -> void:
@@ -1171,8 +1312,9 @@ func _autoplay_tick(delta: float) -> void:
 	_log_timer += delta
 	if _log_timer >= 10.0:
 		_log_timer = 0.0
-		print("[SIM] t=%.0f lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d recycled=%d fps=%d" % [
-			elapsed, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, recycled, Engine.get_frames_per_second()
+		print("[SIM] t=%.0f lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d recycled=%d act=%d/%d fps=%d" % [
+			elapsed, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, recycled,
+			int(active_charges[0]), int(active_charges[1]), Engine.get_frames_per_second()
 		])
 	if player == null or not player.alive:
 		return

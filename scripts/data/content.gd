@@ -143,6 +143,24 @@ const PASSIVES := {
 		"apply": {"area": 0.10}},
 }
 
+# ---------------------------------------------------------------- 主动技能（保命）
+# 每局在备战页选 2 个带入（槽1=Q、槽2=E），每个技能有每局有限的次数，用完即止，
+# 不随升级恢复。效果全部复用现有系统（iframes / heal / nova / 击退 / move_mult 减速）。
+const ACTIVE_SKILLS := {
+	"aegis": {"name": "圣盾", "glyph": "盾", "color": Color("e3c273"), "charges": 2,
+		"desc": "获得 3 秒无敌，被怪围死前最后的底牌。"},
+	"heal": {"name": "圣疗", "glyph": "疗", "color": Color("8fb89a"), "charges": 2,
+		"desc": "立刻回复 45% 最大生命。"},
+	"dash": {"name": "疾风步", "glyph": "疾", "color": Color("9cc4bd"), "charges": 2,
+		"desc": "朝移动方向瞬移 240 像素，途中 0.8 秒无敌——突围专用。"},
+	"freeze": {"name": "时之禁锢", "glyph": "禁", "color": Color("9d86cc"), "charges": 1,
+		"desc": "全场敌人减速 70%，持续 5 秒。"},
+	"shockwave": {"name": "震退新星", "glyph": "震", "color": Color("d08055"), "charges": 2,
+		"desc": "炸开 360 范围冲击，伤害并大幅击退周围敌人。"},
+	"judgment": {"name": "天罚", "glyph": "罚", "color": Color("f0d79a"), "charges": 1,
+		"desc": "审判 480 范围内所有敌人：高额伤害与击退。"},
+}
+
 # ---------------------------------------------------------------- 职业专属局内技能
 # 每个职业两条专属卡线（升级三选一只对该职业出现）：一条机制、一条数值。
 # 机制线的运行时数值按「基础+每级增量」写死在挂钩处（world/weapon），

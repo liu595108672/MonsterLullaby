@@ -6,6 +6,7 @@ var sel_hero := "knight"
 var sel_map := "dungeon"
 var hero_buttons: Dictionary = {}
 var map_buttons: Dictionary = {}
+var active_chips: Dictionary = {}
 var start_btn: Button
 var warn_label: Label
 
@@ -109,7 +110,7 @@ func _build() -> void:
 	warn_label.modulate.a = 0.0
 	add_child(warn_label)
 
-	var tip := UITheme.label("WASD / 方向键移动 · 攻击全自动 · ESC 暂停", 14, Color(0.62, 0.57, 0.48))
+	var tip := UITheme.label("WASD / 方向键移动 · 攻击全自动 · Q / E 主动技能 · ESC 暂停", 14, Color(0.62, 0.57, 0.48))
 	tip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	tip.position = Vector2(-260, -22)
 	tip.custom_minimum_size = Vector2(520, 0)
@@ -150,6 +151,48 @@ func _build() -> void:
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size = Vector2(300, 0)
 	sum.add_child(tl)
+
+	# ---------------- 主动技能（选 2，Q / E 释放）
+	var act_box := PanelContainer.new()
+	act_box.position = Vector2(856, 620)
+	act_box.custom_minimum_size = Vector2(396, 62)
+	act_box.add_theme_stylebox_override("panel", UITheme.panel(Color(0.09, 0.08, 0.07, 0.92), 6, Color(0.30, 0.27, 0.22, 0.9), 1))
+	add_child(act_box)
+	var apad := MarginContainer.new()
+	apad.add_theme_constant_override("margin_left", 12)
+	apad.add_theme_constant_override("margin_right", 12)
+	apad.add_theme_constant_override("margin_top", 5)
+	apad.add_theme_constant_override("margin_bottom", 6)
+	act_box.add_child(apad)
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 4)
+	apad.add_child(av)
+	var atitle := UITheme.label("主动技能 · 选 2（Q / E 释放，次数有限）", 12, Color("c8a24a"))
+	av.add_child(atitle)
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 4)
+	av.add_child(arow)
+	for aid in GameContent.ACTIVE_SKILLS.keys():
+		arow.add_child(_active_chip(String(aid)))
+
+
+func _active_chip(aid: String) -> Button:
+	var d: Dictionary = GameContent.ACTIVE_SKILLS[aid]
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(58, 30)
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = "%s×%d" % [String(d["glyph"]), int(d["charges"])]
+	b.add_theme_font_size_override("font_size", 13)
+	b.tooltip_text = "%s：%s" % [String(d["name"]), String(d["desc"])]
+	b.pressed.connect(func():
+		Sfx.play("ui", -6.0, 1.05)
+		var r := GameData.toggle_active(aid)
+		if r == "full":
+			_warn("最多携带 2 个主动技能，先取消一个")
+		_refresh_selection()
+	)
+	active_chips[aid] = b
+	return b
 
 
 func _hero_card(hid: String) -> Button:
@@ -311,6 +354,16 @@ func _refresh_selection() -> void:
 		b.add_theme_stylebox_override("normal", UITheme.panel(bg, 8, bd, 3 if on else 2))
 		b.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 8, Color("d8b96a") if not lk else Color(0.30, 0.27, 0.22, 1.0), 3))
 		b.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.18, 0.15, 0.12, 1.0), 8, Color("e3c273"), 3))
+	for aid in active_chips.keys():
+		var ab: Button = active_chips[aid]
+		var aon: bool = GameData.active_equipped(String(aid))
+		var acol: Color = GameContent.ACTIVE_SKILLS[aid]["color"]
+		ab.add_theme_color_override("font_color", acol.lightened(0.35) if aon else Color(0.70, 0.65, 0.56))
+		ab.add_theme_stylebox_override("normal", UITheme.panel(
+			Color(0.24, 0.19, 0.14, 1.0) if aon else Color(0.12, 0.11, 0.10, 0.95),
+			5, acol if aon else Color(0.34, 0.30, 0.25, 1.0), 2 if aon else 1))
+		ab.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 5, Color("d8b96a"), 2))
+		ab.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.18, 0.15, 0.12, 1.0), 5, Color("e3c273"), 2))
 	if start_btn != null:
 		start_btn.text = "解锁并出战 · %d 魂晶" % GameData.hero_unlock_cost(sel_hero) if not GameData.hero_unlocked(sel_hero) else "踏 入 地 牢"
 	for mid in map_buttons.keys():

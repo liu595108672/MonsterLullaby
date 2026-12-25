@@ -88,7 +88,7 @@ func _build() -> void:
 	var best := UITheme.label("最佳生存 %s" % UITheme.format_time(GameData.best_time), 17, Color(0.82, 0.76, 0.65))
 	info.add_child(best)
 
-	var ver := UITheme.label("v0.8.5 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
+	var ver := UITheme.label("v0.9 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-460, -46)
 	ver.custom_minimum_size = Vector2(420, 0)

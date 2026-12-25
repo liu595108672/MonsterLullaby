@@ -71,7 +71,7 @@ func _ready() -> void:
 	retreat.pressed.connect(func(): world.retreat())
 	v.add_child(retreat)
 
-	var tip := UITheme.label("ESC 继续 · WASD / 方向键移动", 14, Color(0.62, 0.57, 0.48))
+	var tip := UITheme.label("ESC 继续 · WASD / 方向键移动 · Q / E 主动技能", 14, Color(0.62, 0.57, 0.48))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tip)
 
