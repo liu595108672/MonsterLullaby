@@ -1,0 +1,216 @@
+class_name Enemy
+extends Node2D
+
+## 敌人：由 World 统一 tick，支持普通 / 精英 / Boss 三种形态。
+
+var world: Node = null
+var key: String = ""
+var data: Dictionary = {}
+
+var hp := 10.0
+var max_hp := 10.0
+var speed := 80.0
+var move_mult := 1.0
+var damage := 8.0
+var radius := 15.0
+var xp := 1.0
+var gold_chance := 0.05
+var is_elite := false
+var is_boss := false
+var dead := false
+
+var pose: PoseSprite
+var flash := 0.0
+var knock := Vector2.ZERO
+var attack_cd := 0.0
+var t := 0.0
+var wobble := 0.0
+var _placeholder := false
+var _tint := Color.WHITE
+
+var boss_state := "chase"
+var boss_timer := 3.2
+var dash_dir := Vector2.RIGHT
+var summon_cd := 7.0
+
+
+func setup(p_world: Node, p_key: String, pos: Vector2, elite: bool, hp_mult: float, speed_mult: float, tint: Color) -> void:
+	world = p_world
+	key = p_key
+	if GameContent.BOSSES.has(key):
+		data = GameContent.BOSSES[key]
+	else:
+		data = GameContent.ENEMIES[key]
+	position = pos
+	is_boss = bool(data.get("boss", false))
+	is_elite = elite and not is_boss
+	_tint = tint
+
+	hp = float(data["hp"]) * hp_mult
+	damage = float(data["damage"]) * (1.0 + (hp_mult - 1.0) * 0.35)
+	speed = float(data["speed"]) * speed_mult
+	radius = float(data["radius"])
+	xp = float(data["xp"])
+	gold_chance = float(data["gold"])
+	if is_elite:
+		hp *= 7.0
+		damage *= 1.6
+		radius *= 1.3
+		xp *= 8.0
+		gold_chance = 1.0
+		speed *= 0.92
+	max_hp = hp
+	wobble = randf() * TAU
+
+	var h := float(data["height"])
+	if is_elite:
+		h *= 1.42
+	if is_boss:
+		h *= 1.05
+	_build_sprite(h)
+	z_index = 10 if not is_boss else 12
+
+
+func _build_sprite(h: float) -> void:
+	pose = PoseSprite.new()
+	add_child(pose)
+	pose.setup(String(data["sprite"]), h)
+	_placeholder = not pose.has_tex
+	pose.modulate = _tint
+
+
+# ------------------------------------------------------------------ 每帧逻辑
+func tick(delta: float) -> void:
+	if dead or world == null:
+		return
+	t += delta
+	flash = maxf(0.0, flash - delta)
+	attack_cd = maxf(0.0, attack_cd - delta)
+
+	var player: Player = world.player
+	if player == null or not player.alive:
+		return
+	var to_player: Vector2 = player.position - position
+	var dist := to_player.length()
+	var dir := to_player / maxf(dist, 0.001)
+
+	move_mult = move_toward(move_mult, 1.0, 3.0 * delta)
+	var move_speed := speed * move_mult
+	if is_boss:
+		var r := _boss_ai(delta, dir, dist)
+		move_speed = r
+
+	if float(data.get("erratic", 0.0)) > 0.0:
+		dir = dir.rotated(sin(t * 3.1 + wobble) * 0.5 * float(data["erratic"]))
+
+	knock = knock.lerp(Vector2.ZERO, minf(1.0, 7.0 * delta))
+	position += (dir * move_speed + knock) * delta
+
+	# 接触伤害
+	if dist < radius + Player.RADIUS + 4.0 and attack_cd <= 0.0:
+		attack_cd = 0.7
+		player.take_damage(damage, position)
+		if pose != null:
+			pose.attack("melee_arc")   # 扑咬/挥爪，不是白贴上去
+		knock += -dir * 90.0
+		if is_boss:
+			knock += -dir * 160.0
+
+	_animate(delta, dir)
+
+
+func _boss_ai(delta: float, dir: Vector2, dist: float) -> float:
+	boss_timer -= delta
+	summon_cd -= delta
+	var mult := 1.0
+	match boss_state:
+		"chase":
+			if boss_timer <= 0.0 and dist < 620.0:
+				boss_state = "windup"
+				boss_timer = 0.8
+				Sfx.play("boss_roar", -10.0, 1.3, 0.05)
+				if pose != null:
+					pose.attack("nova")   # 蓄力→前冲，别无声无息贴脸
+		"windup":
+			mult = 0.0
+			if boss_timer <= 0.0:
+				boss_state = "dash"
+				boss_timer = 0.55
+				dash_dir = dir
+		"dash":
+			mult = 0.0
+			position += dash_dir * speed * 7.0 * delta
+			if boss_timer <= 0.0:
+				boss_state = "chase"
+				boss_timer = randf_range(2.4, 3.4)
+	if summon_cd <= 0.0:
+		summon_cd = 9.0
+		world.boss_summon(self)
+	return speed * mult
+
+
+func _animate(delta: float, dir: Vector2) -> void:
+	if pose == null:
+		return
+	var ratio := clampf(speed * move_mult / 170.0, 0.0, 1.0)
+	var moving := move_mult > 0.15
+	pose.tick(delta, moving, ratio, dir.x)
+	var tint := _tint
+	if flash > 0.0:
+		tint = Color(1.85, 1.72, 1.58)
+	elif is_boss and boss_state == "windup":
+		tint = Color(1.32, 0.92, 0.84)
+	elif is_elite:
+		tint = tint * Color(1.16, 0.94, 0.92)
+	pose.modulate = tint
+	if bool(data.get("ghost", false)):
+		pose.modulate.a = 0.62 + 0.18 * sin(t * 4.0)
+	if _placeholder:
+		queue_redraw()
+
+
+# ------------------------------------------------------------------ 受伤
+func take_damage(amount: float, from_pos: Vector2, knock_force: float, crit: bool) -> void:
+	if dead:
+		return
+	hp -= amount
+	flash = 0.11
+	if pose != null:
+		pose.hurt(position - from_pos)
+	if knock_force > 0.0:
+		var kd := (position - from_pos)
+		if kd.length_squared() < 0.01:
+			kd = Vector2.RIGHT
+		knock += kd.normalized() * knock_force * (0.35 if is_boss else 1.0)
+	world.spawn_damage_text(position + Vector2(0, -float(data.get("height", 40.0)) * (0.75 if not is_boss else 0.6)), amount, crit)
+	if crit:
+		Sfx.play("hit_crit", -7.0, 1.0, 0.12)
+	if hp <= 0.0:
+		_die()
+
+
+func _die() -> void:
+	if dead:
+		return
+	dead = true
+	world.on_enemy_died(self)
+	if pose != null:
+		pose.death()
+	# 等倒地动画演完再销毁，尸体不会凭空消失
+	var tw := create_tween()
+	tw.tween_interval(0.48)
+	tw.tween_callback(queue_free)
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, radius * 1.05, Color(0.0, 0.0, 0.0, 0.28))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if is_elite:
+		# 精英标记：脚下的暗红椭圆光环
+		draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.46))
+		draw_circle(Vector2.ZERO, radius * 1.85, Color(0.55, 0.12, 0.10, 0.18))
+		draw_arc(Vector2.ZERO, radius * 1.85, 0.0, TAU, 32, Color(0.80, 0.26, 0.22, 0.55), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _placeholder:
+		draw_circle(Vector2(0, -radius * 1.6), radius, _tint.darkened(0.2))

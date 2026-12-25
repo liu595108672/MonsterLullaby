@@ -1,0 +1,254 @@
+extends Node
+
+## 全局数据：输入映射、存档、元进度、上一局结果。
+
+const SAVE_PATH := "user://save_data.json"
+
+var gold: int = 0
+var meta: Dictionary = {}        # 圣坛升级 id -> 等级
+var relics: Array = []           # 已买断的遗物 id
+var relic_picks: Array = []      # 本局携带（上限 relic_slots）
+var relic_slots: int = 1
+var tree_unlocked: Array = []    # 已点亮的星盘节点 id（点亮即永久生效）
+var best_time: float = 0.0
+var runs: int = 0
+var wins: int = 0
+var sfx_on: bool = true
+var music_on: bool = true
+
+var hero_id: String = "knight"
+var map_id: String = "dungeon"
+var last_result: Dictionary = {}
+
+
+func _ready() -> void:
+	_setup_input()
+	load_save()
+
+
+# ------------------------------------------------------------------ 输入
+func _setup_input() -> void:
+	_bind("move_left", [KEY_A, KEY_LEFT])
+	_bind("move_right", [KEY_D, KEY_RIGHT])
+	_bind("move_up", [KEY_W, KEY_UP])
+	_bind("move_down", [KEY_S, KEY_DOWN])
+	_bind("pause_game", [KEY_ESCAPE, KEY_P])
+	_bind("pick_1", [KEY_1])
+	_bind("pick_2", [KEY_2])
+	_bind("pick_3", [KEY_3])
+	_bind("restart", [KEY_R])
+
+
+func _bind(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = int(k)
+		InputMap.action_add_event(action, ev)
+
+
+# ------------------------------------------------------------------ 存档
+func load_save() -> void:
+	var cfg := ConfigFile.new()
+	var err := cfg.load(SAVE_PATH)
+	if err != OK:
+		return
+	gold = int(cfg.get_value("save", "gold", 0))
+	meta = cfg.get_value("save", "meta", {})
+	best_time = float(cfg.get_value("save", "best_time", 0.0))
+	relics = cfg.get_value("save", "relics", [])
+	relic_picks = cfg.get_value("save", "relic_picks", [])
+	relic_slots = int(cfg.get_value("save", "relic_slots", 1))
+	tree_unlocked = cfg.get_value("save", "tree_unlocked", [])
+	# 旧版「每局装备 3 个」的字段已废弃，读档时直接忽略
+	runs = int(cfg.get_value("save", "runs", 0))
+	wins = int(cfg.get_value("save", "wins", 0))
+	sfx_on = bool(cfg.get_value("save", "sfx_on", true))
+	music_on = bool(cfg.get_value("save", "music_on", true))
+	if typeof(meta) != TYPE_DICTIONARY:
+		meta = {}
+	if typeof(relics) != TYPE_ARRAY:
+		relics = []
+	if typeof(relic_picks) != TYPE_ARRAY:
+		relic_picks = []
+	if typeof(tree_unlocked) != TYPE_ARRAY:
+		tree_unlocked = []
+
+
+
+func save_game() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("save", "gold", gold)
+	cfg.set_value("save", "meta", meta)
+	cfg.set_value("save", "best_time", best_time)
+	cfg.set_value("save", "relics", relics)
+	cfg.set_value("save", "relic_picks", relic_picks)
+	cfg.set_value("save", "relic_slots", relic_slots)
+	cfg.set_value("save", "tree_unlocked", tree_unlocked)
+	cfg.set_value("save", "runs", runs)
+	cfg.set_value("save", "wins", wins)
+	cfg.set_value("save", "sfx_on", sfx_on)
+	cfg.set_value("save", "music_on", music_on)
+	cfg.save(SAVE_PATH)
+
+
+# ------------------------------------------------------------------ 元进度
+func meta_level(id: String) -> int:
+	return int(meta.get(id, 0))
+
+
+func meta_cost(id: String) -> int:
+	var d: Dictionary = GameContent.META[id]
+	return int(round(float(d["cost"]) + float(d["step"]) * meta_level(id)))
+
+
+func can_buy(id: String) -> bool:
+	return meta_level(id) < int(GameContent.META[id]["max"]) and gold >= meta_cost(id)
+
+
+func buy_meta(id: String) -> bool:
+	if not can_buy(id):
+		return false
+	gold -= meta_cost(id)
+	meta[id] = meta_level(id) + 1
+	save_game()
+	return true
+
+
+func meta_bonus() -> Dictionary:
+	var b := {
+		"hp": 0.0, "damage": 0.0, "cd": 0.0, "speed": 0.0, "gold": 0.0,
+		"pickup": 0.0, "crit": 0.0, "revive": 0.0, "armor": 0.0, "area": 0.0, "regen": 0.0,
+		"hp_mult": 0.0, "hurt": 0.0,
+	}
+	for id in GameContent.META.keys():
+		var lv := meta_level(id)
+		if lv <= 0:
+			continue
+		var ap: Dictionary = GameContent.META[id]["apply"]
+		for k in ap.keys():
+			b[k] = float(b.get(k, 0.0)) + float(ap[k]) * lv
+	# 遗物：买断后按携带的生效
+	for rid in relic_picks:
+		if not GameContent.RELICS.has(rid):
+			continue
+		var ra: Dictionary = GameContent.RELICS[rid]["apply"]
+		for k in ra.keys():
+			b[k] = float(b.get(k, 0.0)) + float(ra[k])
+	# 技能树：已点亮的节点全部生效（数值型 apply）
+	for nid in tree_unlocked:
+		var nd: Dictionary = GameContent.tree_node(String(nid))
+		if nd.is_empty():
+			continue
+		var ta: Dictionary = nd.get("apply", {})
+		for k in ta.keys():
+			b[k] = float(b.get(k, 0.0)) + float(ta[k])
+	return b
+
+
+# ------------------------------------------------------------------ 遗物
+func has_relic(id: String) -> bool:
+	return relics.has(id)
+
+
+func relic_equipped(id: String) -> bool:
+	return relic_picks.has(id)
+
+
+func buy_relic(id: String) -> bool:
+	if has_relic(id) or not GameContent.RELICS.has(id):
+		return false
+	var cost := int(GameContent.RELICS[id]["cost"])
+	if gold < cost:
+		return false
+	gold -= cost
+	relics.append(id)
+	if relic_picks.size() < relic_slots:
+		relic_picks.append(id)
+	save_game()
+	return true
+
+
+func buy_relic_slot() -> bool:
+	if relic_slots >= 2:
+		return false
+	if gold < GameContent.RELIC_SLOT_COST:
+		return false
+	gold -= GameContent.RELIC_SLOT_COST
+	relic_slots = 2
+	save_game()
+	return true
+
+
+func toggle_relic(id: String) -> String:
+	if not has_relic(id):
+		return "locked"
+	if relic_equipped(id):
+		relic_picks.erase(id)
+		save_game()
+		return ""
+	if relic_picks.size() >= relic_slots:
+		return "full"
+	relic_picks.append(id)
+	save_game()
+	return ""
+
+
+# ------------------------------------------------------------------ 技能树（星盘）
+func node_unlocked(id: String) -> bool:
+	return tree_unlocked.has(id)
+
+
+func node_cost(id: String) -> int:
+	var nd: Dictionary = GameContent.tree_node(id)
+	if nd.is_empty():
+		return 0
+	return int(nd["cost"])
+
+
+## 返回 "" 表示可以点亮，否则是原因：owned / parent / gold
+func node_check(id: String) -> String:
+	var nd: Dictionary = GameContent.tree_node(id)
+	if nd.is_empty():
+		return "none"
+	if node_unlocked(id):
+		return "owned"
+	var parent := String(nd.get("parent", ""))
+	if parent != "" and not node_unlocked(parent):
+		return "parent"
+	if gold < int(nd["cost"]):
+		return "gold"
+	return ""
+
+
+func unlock_node(id: String) -> bool:
+	if node_check(id) != "":
+		return false
+	gold -= node_cost(id)
+	tree_unlocked.append(id)
+	save_game()
+	return true
+
+
+func path_unlocked_count(path_id: String) -> int:
+	var n := 0
+	for nd in GameContent.tree_nodes(path_id):
+		if node_unlocked(String(nd["id"])):
+			n += 1
+	return n
+
+
+func add_gold(n: int) -> void:
+	gold = max(0, gold + n)
+	save_game()
+
+
+func record_result(result: Dictionary) -> void:
+	last_result = result
+	runs += 1
+	if bool(result.get("win", false)):
+		wins += 1
+	best_time = maxf(best_time, float(result.get("time", 0.0)))
+	gold += int(result.get("gold", 0))
+	save_game()

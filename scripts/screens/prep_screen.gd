@@ -1,0 +1,304 @@
+extends Control
+
+## 备战：选骑士 + 选地牢。
+
+var sel_hero := "knight"
+var sel_map := "dungeon"
+var hero_buttons: Dictionary = {}
+var map_buttons: Dictionary = {}
+
+
+func _ready() -> void:
+	theme = UITheme.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sel_hero = GameData.hero_id
+	sel_map = GameData.map_id
+	_build()
+	_refresh_selection()
+
+
+func _build() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color("161211")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var topbar := Control.new()
+	topbar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	topbar.custom_minimum_size = Vector2(0, 68)
+	add_child(topbar)
+
+	var back := UITheme.button("← 返回", 17)
+	back.position = Vector2(28, 20)
+	back.custom_minimum_size = Vector2(110, 38)
+	back.pressed.connect(func():
+		Sfx.play("ui", -6.0)
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
+	topbar.add_child(back)
+
+	var title := UITheme.title("备战", 34, Color(0.96, 0.91, 0.80))
+	title.position = Vector2(560, 18)
+	title.custom_minimum_size = Vector2(160, 0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	topbar.add_child(title)
+
+	var gold := UITheme.label("魂晶 %d" % GameData.gold, 18, Color("d9b45a"))
+	gold.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	gold.position = Vector2(-210, 26)
+	gold.custom_minimum_size = Vector2(180, 0)
+	gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	topbar.add_child(gold)
+
+	# ---------------- 角色
+	var h1 := UITheme.label("选择角色", 20, Color("c8a24a"))
+	h1.position = Vector2(60, 76)
+	add_child(h1)
+	var h1s := UITheme.label("起手武器与专属被动各不相同，其余靠局内成长", 14, Color(0.66, 0.61, 0.52))
+	h1s.position = Vector2(160, 82)
+	add_child(h1s)
+
+	var hero_grid := GridContainer.new()
+	hero_grid.columns = 3
+	hero_grid.position = Vector2(60, 106)
+	hero_grid.add_theme_constant_override("h_separation", 16)
+	hero_grid.add_theme_constant_override("v_separation", 10)
+	add_child(hero_grid)
+	for hid in GameContent.HEROES.keys():
+		hid = String(hid)
+		var b := _hero_card(hid)
+		hero_grid.add_child(b)
+		hero_buttons[hid] = b
+
+	# ---------------- 地牢
+	var h2 := UITheme.label("选择地牢", 20, Color("c8a24a"))
+	h2.position = Vector2(60, 384)
+	add_child(h2)
+	var h2s := UITheme.label("越深的地牢，怪物越硬，魂晶也越多", 14, Color(0.66, 0.61, 0.52))
+	h2s.position = Vector2(160, 390)
+	add_child(h2s)
+
+	var map_row := HBoxContainer.new()
+	map_row.position = Vector2(60, 414)
+	map_row.add_theme_constant_override("separation", 22)
+	add_child(map_row)
+	for mid in GameContent.MAPS.keys():
+		mid = String(mid)
+		var b := _map_card(mid)
+		map_row.add_child(b)
+		map_buttons[mid] = b
+
+	# ---------------- 出发
+	var start := UITheme.button("踏 入 地 牢", 26)
+	start.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	start.position = Vector2(-170, -84)
+	start.custom_minimum_size = Vector2(340, 56)
+	start.add_theme_stylebox_override("normal", UITheme.panel(Color(0.30, 0.16, 0.11, 0.98), 6, Color("c8a24a"), 2))
+	start.add_theme_stylebox_override("hover", UITheme.panel(Color(0.42, 0.22, 0.13, 1.0), 6, Color("e3c273"), 3))
+	start.pressed.connect(_start_run)
+	add_child(start)
+
+	var tip := UITheme.label("WASD / 方向键移动 · 攻击全自动 · ESC 暂停", 14, Color(0.62, 0.57, 0.48))
+	tip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tip.position = Vector2(-260, -22)
+	tip.custom_minimum_size = Vector2(520, 0)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(tip)
+
+	# ---------------- 出征摘要（遗物 / 技能树）
+	var sum_box := PanelContainer.new()
+	sum_box.position = Vector2(56, 620)
+	sum_box.custom_minimum_size = Vector2(336, 62)
+	sum_box.add_theme_stylebox_override("panel", UITheme.panel(Color(0.09, 0.08, 0.07, 0.92), 6, Color(0.30, 0.27, 0.22, 0.9), 1))
+	add_child(sum_box)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 14)
+	pad.add_theme_constant_override("margin_right", 14)
+	pad.add_theme_constant_override("margin_top", 7)
+	pad.add_theme_constant_override("margin_bottom", 7)
+	sum_box.add_child(pad)
+	var sum := VBoxContainer.new()
+	sum.add_theme_constant_override("separation", 2)
+	pad.add_child(sum)
+
+	var rel_names: Array = []
+	for rid in GameData.relic_picks:
+		if GameContent.RELICS.has(rid):
+			rel_names.append(String(GameContent.RELICS[rid]["name"]))
+	var rel_txt := "、".join(rel_names) if not rel_names.is_empty() else "无"
+	var rl := UITheme.label("遗物 · " + rel_txt, 14, Color("c8a24a"))
+	sum.add_child(rl)
+
+	var nd_names: Array = []
+	for pid in GameContent.TREE.keys():
+		var n := GameData.path_unlocked_count(String(pid))
+		if n > 0:
+			nd_names.append("%s %d/%d" % [GameContent.TREE[pid]["name"], n, GameContent.tree_nodes(String(pid)).size()])
+	var nd_txt := "、".join(nd_names) if not nd_names.is_empty() else "无（去圣坛点亮）"
+	var tl := UITheme.label("技能树 · " + nd_txt, 14, Color("b79ad0"))
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.custom_minimum_size = Vector2(300, 0)
+	sum.add_child(tl)
+
+
+func _hero_card(hid: String) -> Button:
+	var d: Dictionary = GameContent.HEROES[hid]
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(372, 126)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func():
+		Sfx.play("ui", -6.0, 1.1)
+		sel_hero = hid
+		_refresh_selection()
+	)
+	var head := HBoxContainer.new()
+	head.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	head.offset_left = 14
+	head.offset_right = -14
+	head.offset_top = 8
+	head.offset_bottom = -8
+	head.add_theme_constant_override("separation", 12)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(head)
+
+	var portrait := TextureRect.new()
+	portrait.custom_minimum_size = Vector2(76, 110)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var path := GameContent.sprite_path(String(d["sprite"]))
+	if ResourceLoader.exists(path):
+		portrait.texture = load(path)
+	head.add_child(portrait)
+
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 1)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(info)
+
+	var name := UITheme.label(String(d["name"]), 21, Color(0.97, 0.92, 0.82))
+	info.add_child(name)
+	var tag := UITheme.label(String(d["tag"]), 13, d["color"].lightened(0.35))
+	info.add_child(tag)
+	var wd: Dictionary = GameContent.WEAPONS[String(d["start_weapon"])]
+	var start_weapon := UITheme.label("初始武器 · %s" % wd["name"], 12, Color(0.80, 0.74, 0.62))
+	info.add_child(start_weapon)
+
+	var stats := UITheme.label(
+		"生命 %d　速度 %d　减伤 %d%%　暴击 %d%%" % [
+			int(d["hp"]), int(d["speed"]), int(float(d["armor"]) * 100.0), int(float(d["crit"]) * 100.0)
+		],
+		11, Color(0.78, 0.72, 0.61))
+	stats.autowrap_mode = TextServer.AUTOWRAP_OFF
+	info.add_child(stats)
+
+	var desc := UITheme.label(String(d["desc"]), 11, Color(0.70, 0.65, 0.56))
+	desc.autowrap_mode = TextServer.AUTOWRAP_OFF
+	desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	desc.custom_minimum_size = Vector2(250, 0)
+	info.add_child(desc)
+	return b
+
+
+func _map_card(mid: String) -> Button:
+	var d: Dictionary = GameContent.MAPS[mid]
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(372, 200)
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_contents = true
+	b.pressed.connect(func():
+		Sfx.play("ui", -6.0, 0.9)
+		sel_map = mid
+		_refresh_selection()
+	)
+
+	var thumb_path := GameContent.sprite_path(String(d["bg"]))
+	if ResourceLoader.exists(thumb_path):
+		var thumb := TextureRect.new()
+		thumb.texture = load(thumb_path)
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		thumb.modulate = Color(0.88, 0.85, 0.82, 0.72)
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(thumb)
+
+	# 上深下浅的渐变：顶部文字清晰，底部露出地面贴图
+	var veil := TextureRect.new()
+	var vt := GradientTexture2D.new()
+	var vg := Gradient.new()
+	vg.set_color(0, Color(0.035, 0.030, 0.030, 0.93))
+	vg.set_color(1, Color(0.035, 0.030, 0.030, 0.28))
+	vg.add_point(0.62, Color(0.035, 0.030, 0.030, 0.62))
+	vt.gradient = vg
+	vt.width = 8
+	vt.height = 256
+	vt.fill_from = Vector2(0, 0)
+	vt.fill_to = Vector2(0, 1)
+	veil.texture = vt
+	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	veil.stretch_mode = TextureRect.STRETCH_SCALE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(veil)
+
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 18
+	v.offset_right = -18
+	v.offset_top = 14
+	v.offset_bottom = -12
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(head)
+	var name := UITheme.label(String(d["name"]), 24, Color(0.97, 0.92, 0.82))
+	head.add_child(name)
+	var danger := UITheme.label("危险 " + "◆".repeat(int(d["danger"])), 14, Color("c87a5a"))
+	danger.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	danger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(danger)
+
+	var desc := UITheme.rich(String(d["desc"]), 14, Color(0.78, 0.73, 0.64))
+	desc.custom_minimum_size = Vector2(336, 0)
+	v.add_child(desc)
+
+	var pool: Dictionary = d["pool"]
+	var names: Array = []
+	for k in pool.keys():
+		var ed: Dictionary = GameContent.ENEMIES[k]
+		names.append(ed["name"])
+	var enemies := UITheme.label("出没：" + "、".join(names), 13, Color(0.70, 0.65, 0.56))
+	enemies.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(enemies)
+	return b
+
+
+func _refresh_selection() -> void:
+	for hid in hero_buttons.keys():
+		var b: Button = hero_buttons[hid]
+		var on: bool = String(hid) == sel_hero
+		b.add_theme_stylebox_override("normal", UITheme.panel(
+			Color(0.20, 0.165, 0.135, 1.0) if on else Color(0.115, 0.10, 0.09, 0.96),
+			8, Color("c8a24a") if on else Color(0.34, 0.30, 0.25, 1.0), 3 if on else 2))
+		b.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 8, Color("d8b96a"), 3))
+		b.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.18, 0.15, 0.12, 1.0), 8, Color("e3c273"), 3))
+	for mid in map_buttons.keys():
+		var b: Button = map_buttons[mid]
+		var on: bool = String(mid) == sel_map
+		b.add_theme_stylebox_override("normal", UITheme.panel(
+			Color(0.18, 0.15, 0.13, 0.92) if on else Color(0.10, 0.09, 0.08, 0.88),
+			8, Color("c8a24a") if on else Color(0.34, 0.30, 0.25, 1.0), 3 if on else 2))
+		b.add_theme_stylebox_override("hover", UITheme.panel(Color(0.20, 0.17, 0.14, 0.95), 8, Color("d8b96a"), 3))
+		b.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.17, 0.14, 0.12, 0.95), 8, Color("e3c273"), 3))
+
+
+func _start_run() -> void:
+	GameData.hero_id = sel_hero
+	GameData.map_id = sel_map
+	Sfx.play("ui", -3.0, 0.85)
+	get_tree().change_scene_to_file("res://scenes/game.tscn")

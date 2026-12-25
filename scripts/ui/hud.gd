@@ -1,0 +1,335 @@
+class_name HUD
+extends Control
+
+## 战斗内界面：血条、经验条、计时、武器栏、Boss 血条、横幅提示。
+
+var world: Node = null
+
+var hp_bar: ProgressBar
+var hp_label: Label
+var xp_bar: ProgressBar
+var lv_label: Label
+var time_label: Label
+var time_sub: Label
+var kills_label: Label
+var gold_label: Label
+var weapon_row: HBoxContainer
+var passive_row: HBoxContainer
+var boss_bg: Panel
+var boss_box: VBoxContainer
+var boss_bar: ProgressBar
+var boss_name: Label
+var banner_title: Label
+var banner_sub: Label
+var toast_label: Label
+var hurt_rect: TextureRect
+var _banner_tween: Tween
+var _toast_tween: Tween
+var _last_weapons := ""
+var _last_passives := ""
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = UITheme.theme()
+	_build()
+
+
+func _build() -> void:
+	# 受击提示走屏幕边缘晕染（中央留清），比整屏刷红更不挡视线
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.0))
+	grad.set_color(1, Color(1, 1, 1, 1.0))
+	grad.add_point(0.68, Color(1, 1, 1, 0.0))
+	var vig := GradientTexture2D.new()
+	vig.gradient = grad
+	vig.fill = GradientTexture2D.FILL_RADIAL
+	vig.fill_from = Vector2(0.5, 0.5)
+	vig.fill_to = Vector2(1.02, 0.5)
+	vig.width = 256
+	vig.height = 256
+	hurt_rect = TextureRect.new()
+	hurt_rect.texture = vig
+	hurt_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hurt_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	hurt_rect.modulate = Color(0.75, 0.05, 0.05, 0.0)
+	hurt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hurt_rect)
+
+	# ---------------- 左上：生命 + 武器
+	var left := VBoxContainer.new()
+	left.position = Vector2(26, 22)
+	left.add_theme_constant_override("separation", 8)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(left)
+
+	hp_bar = _make_bar(Color("a83b32"), Color("d0705a"), 318, 24)
+	hp_bar.max_value = 100
+	hp_bar.value = 100
+	left.add_child(hp_bar)
+	hp_label = UITheme.label("生命 100 / 100", 15, Color(0.98, 0.93, 0.84))
+	hp_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hp_bar.add_child(hp_label)
+
+	weapon_row = HBoxContainer.new()
+	weapon_row.add_theme_constant_override("separation", 6)
+	weapon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(weapon_row)
+
+	passive_row = HBoxContainer.new()
+	passive_row.add_theme_constant_override("separation", 4)
+	passive_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(passive_row)
+
+	# ---------------- 中上：计时 + Boss
+	var clock_bg := Panel.new()
+	clock_bg.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	clock_bg.position = Vector2(-160, 6)
+	clock_bg.custom_minimum_size = Vector2(320, 84)
+	clock_bg.size = Vector2(320, 84)
+	clock_bg.add_theme_stylebox_override("panel", UITheme.panel(Color(0.055, 0.048, 0.042, 0.62), 12, Color(0, 0, 0, 0), 0))
+	clock_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(clock_bg)
+
+	var center := VBoxContainer.new()
+	center.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	center.position = Vector2(-200, 14)
+	center.custom_minimum_size = Vector2(400, 0)
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	time_label = UITheme.title("00:00", 42, Color(0.96, 0.91, 0.82))
+	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(time_label)
+	time_sub = UITheme.label("第 1 分钟", 15, Color(0.80, 0.74, 0.62))
+	time_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(time_sub)
+
+	boss_bg = Panel.new()
+	boss_bg.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bg.position = Vector2(-292, 114)
+	boss_bg.size = Vector2(584, 48)
+	boss_bg.add_theme_stylebox_override("panel", UITheme.panel(Color(0.06, 0.05, 0.045, 0.55), 8, Color(0, 0, 0, 0), 0))
+	boss_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bg.visible = false
+	add_child(boss_bg)
+
+	boss_box = VBoxContainer.new()
+	boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_box.position = Vector2(-280, 122)
+	boss_box.custom_minimum_size = Vector2(560, 0)
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.visible = false
+	add_child(boss_box)
+	boss_name = UITheme.label("BOSS", 16, Color(0.95, 0.78, 0.6))
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_box.add_child(boss_name)
+	boss_bar = _make_bar(Color("8c2b28"), Color("d0a04a"), 560, 14)
+	boss_bar.max_value = 100
+	boss_bar.value = 100
+	boss_box.add_child(boss_bar)
+
+	# ---------------- 右上：统计
+	var right := VBoxContainer.new()
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.position = Vector2(-280, 24)
+	right.custom_minimum_size = Vector2(250, 0)
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.add_theme_constant_override("separation", 4)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(right)
+	kills_label = UITheme.label("击杀 0", 18, Color(0.90, 0.85, 0.76))
+	kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(kills_label)
+	gold_label = UITheme.label("魂晶 0", 18, Color("d9b45a"))
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(gold_label)
+
+	# ---------------- 底部：经验条
+	var bottom := Control.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.position = Vector2(-330, -56)
+	bottom.custom_minimum_size = Vector2(660, 40)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bottom)
+
+	lv_label = UITheme.label("Lv.1", 15, Color(0.95, 0.90, 0.80))
+	lv_label.position = Vector2(0, -4)
+	bottom.add_child(lv_label)
+
+	xp_bar = _make_bar(Color("5d7fa0"), Color("9fc4d8"), 600, 12)
+	xp_bar.position = Vector2(52, 8)
+	xp_bar.max_value = 10
+	xp_bar.value = 0
+	bottom.add_child(xp_bar)
+
+	# ---------------- 横幅
+	banner_title = UITheme.title("", 40, Color(0.96, 0.90, 0.78))
+	banner_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_title.position = Vector2(-400, 214)
+	banner_title.custom_minimum_size = Vector2(800, 0)
+	banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_title.modulate.a = 0.0
+	add_child(banner_title)
+
+	banner_sub = UITheme.label("", 18, Color(0.86, 0.80, 0.68))
+	banner_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_sub.position = Vector2(-400, 274)
+	banner_sub.custom_minimum_size = Vector2(800, 0)
+	banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_sub.modulate.a = 0.0
+	add_child(banner_sub)
+
+	toast_label = UITheme.label("", 18, Color(0.95, 0.84, 0.55))
+	toast_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	toast_label.position = Vector2(-300, -110)
+	toast_label.custom_minimum_size = Vector2(600, 0)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.modulate.a = 0.0
+	add_child(toast_label)
+
+
+func _make_bar(fill: Color, border: Color, w: int, h: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(w, h)
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", UITheme.panel(Color(0.07, 0.06, 0.06, 0.85), 3, Color(border, 0.45), 1))
+	bar.add_theme_stylebox_override("fill", UITheme.panel(fill, 3, Color(border, 0.9), 1))
+	return bar
+
+
+# ------------------------------------------------------------------ 更新
+func set_hp(hp: float, max_hp: float) -> void:
+	hp_bar.max_value = maxf(1.0, max_hp)
+	hp_bar.value = clampf(hp, 0.0, max_hp)
+	hp_label.text = "生命 %d / %d" % [int(ceil(maxf(hp, 0.0))), int(max_hp)]
+
+
+func set_xp(xp: float, need: float, level: int) -> void:
+	xp_bar.max_value = maxf(1.0, need)
+	xp_bar.value = clampf(xp, 0.0, need)
+	lv_label.text = "Lv.%d" % level
+
+
+func set_stats(elapsed: float, run_time: float, kills: int, gold: int) -> void:
+	time_label.text = UITheme.format_time(elapsed)
+	var left := maxf(0.0, run_time - elapsed)
+	if left > 0.0:
+		time_sub.text = "第 %d 分钟 · BOSS 还有 %s" % [int(elapsed / 60.0) + 1, UITheme.format_time(left)]
+	else:
+		time_sub.text = "BOSS 已降临"
+	kills_label.text = "击杀 %d" % kills
+	gold_label.text = "魂晶 %d" % gold
+
+
+func set_kills(k: int) -> void:
+	kills_label.text = "击杀 %d" % k
+
+
+func set_boss(ratio: float, boss_name_text: String) -> void:
+	if ratio < 0.0:
+		boss_box.visible = false
+		boss_bg.visible = false
+		return
+	boss_box.visible = true
+	boss_bg.visible = true
+	boss_bar.value = clampf(ratio, 0.0, 1.0) * 100.0
+	boss_name.text = boss_name_text
+
+
+func set_weapons(list: Array) -> void:
+	var sig := ""
+	for w in list:
+		sig += "%s%d," % [w["glyph"], int(w["level"])]
+	if sig == _last_weapons:
+		return
+	_last_weapons = sig
+	for c in weapon_row.get_children():
+		c.queue_free()
+	for w in list:
+		weapon_row.add_child(_slot(String(w["glyph"]), w["color"], int(w["level"])))
+
+
+func _slot(glyph: String, color: Color, lv: int) -> Control:
+	var holder := Panel.new()
+	holder.custom_minimum_size = Vector2(46, 46)
+	holder.add_theme_stylebox_override("panel", UITheme.panel(color.darkened(0.78), 5, color, 1))
+	var g := UITheme.label(glyph, 22, color.lightened(0.35))
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	g.position = Vector2(0, -3)
+	holder.add_child(g)
+	var l := UITheme.label(str(lv), 12, Color(0.98, 0.94, 0.86))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	l.position = Vector2(-18, -17)
+	l.size = Vector2(14, 14)
+	holder.add_child(l)
+	return holder
+
+
+func set_passives(passives: Dictionary) -> void:
+	var sig := ""
+	for k in passives.keys():
+		sig += "%s%d" % [k, int(passives[k])]
+	if sig == _last_passives:
+		return
+	_last_passives = sig
+	for c in passive_row.get_children():
+		c.queue_free()
+	for pid in passives.keys():
+		var lv := int(passives[pid])
+		if lv <= 0:
+			continue
+		var p: Dictionary = GameContent.PASSIVES[pid]
+		var chip := Panel.new()
+		chip.custom_minimum_size = Vector2(34, 26)
+		chip.add_theme_stylebox_override("panel", UITheme.panel(Color(0.10, 0.09, 0.08, 0.85), 4, Color(p["color"], 0.6), 1))
+		var l := UITheme.label("%s%d" % [p["glyph"], lv], 13, p["color"].lightened(0.35))
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		chip.add_child(l)
+		passive_row.add_child(chip)
+
+
+func show_banner(title: String, sub: String, dur: float = 2.6) -> void:
+	banner_title.text = title
+	banner_sub.text = sub
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	banner_title.modulate.a = 0.0
+	banner_sub.modulate.a = 0.0
+	_banner_tween = create_tween()
+	_banner_tween.set_parallel(true)
+	_banner_tween.tween_property(banner_title, "modulate:a", 1.0, 0.35)
+	_banner_tween.tween_property(banner_sub, "modulate:a", 1.0, 0.45)
+	_banner_tween.set_parallel(false)
+	_banner_tween.tween_interval(maxf(0.3, dur - 0.8))
+	_banner_tween.set_parallel(true)
+	_banner_tween.tween_property(banner_title, "modulate:a", 0.0, 0.5)
+	_banner_tween.tween_property(banner_sub, "modulate:a", 0.0, 0.5)
+
+
+func toast(text: String) -> void:
+	toast_label.text = text
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	toast_label.modulate.a = 1.0
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(1.6)
+	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.6)
+
+
+func flash_hurt() -> void:
+	hurt_rect.modulate = Color(0.75, 0.05, 0.05, hurt_rect.modulate.a)
+	var tw := create_tween()
+	tw.tween_property(hurt_rect, "modulate:a", 0.45, 0.05)
+	tw.tween_property(hurt_rect, "modulate:a", 0.0, 0.26)

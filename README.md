@@ -1,0 +1,134 @@
+# 怪物安眠曲 · Monster Lullaby
+
+> 温柔地送怪物们集体长眠。
+
+水彩绘本风的割草肉鸽（Vampire Survivors 类）。用 **Godot 4.7** 制作：自动攻击、升级三选一、三条永久养成线。全部界面由代码构建，美术为 AI 生成的水彩贴图，音效与 BGM 为程序合成。
+
+| | |
+|---|---|
+| 主菜单 | ![主菜单](shots/oss_main.png) |
+| ![备战](shots/oss_prep.png) | ![战斗](shots/oss_game.png) |
+| ![升级三选一](shots/oss_levelup.png) | ![星盘](shots/oss_tree.png) |
+
+---
+
+## 玩法特点
+
+- **5 名骑士**，各自绑定一把起手武器与一个专属被动：铁皮骑士（重甲近战）、灰烬法师（脆皮爆发）、游荡游侠（迅捷暴击）、提灯修女（护体站桩 · 灯火不灭）、紫电妖姬（聚怪炸群 · 雷音递进）。
+- **7 种武器**（各 5 级）：近战弧、追踪弹、环绕盾、新星、回旋镖、连锁闪电、持续水洼。
+- **撑 8 分钟，击杀 BOSS 即通关**。每 95 秒左右出精英，第 8 分钟 BOSS 从地里爬出来。
+- **三条局外养成线**（圣坛，互不干扰）：
+  - **圣坛强化**：8 项纯数值永久升级；
+  - **遗物**：8 件买断制，随身携带（可解锁第 2 格），效果偏"改规则"；
+  - **星盘**：圣光 / 烈焰 / 亡魂三派各一张 20 节点星盘，点亮即永久生效，但必须先点亮父节点——既是成长线，也是一张要一步步铺开的路线图。
+- **3 张地图**：腐旧地牢（新手）→ 荒芜墓园（中等）→ 熔火深渊（困难），各自专属地面、色调与刷怪池，BOSS 各就各位。
+
+存档在 `user://save_data.json`。
+
+## 快速开始
+
+1. 安装 [Godot 4.7](https://godotengine.org/download)（标准版即可，本项目用 GL Compatibility 渲染）。
+2. 克隆本仓库，用 Godot 打开 `project.godot`，按 F5 运行。
+
+命令行直跑：
+
+```bash
+Godot --path <项目目录>
+```
+
+首次在新机器上打开若贴图/字体未导入，先执行一次：
+
+```bash
+Godot --headless --path <项目目录> --import
+```
+
+窗口 1280×720，可在 `project.godot` 里改 `window/size`。
+
+## 操作
+
+| 按键 | 说明 |
+| --- | --- |
+| WASD / 方向键 | 移动，武器全自动开火 |
+| 1 / 2 / 3 或鼠标点击 | 升级时三选一 |
+| ESC | 暂停（继续 / 音效 / 音乐 / 放弃本局） |
+| 鼠标 | 选角色、选地图、买圣坛强化、点结束按钮 |
+
+## 目录结构
+
+```
+├─ project.godot
+├─ scenes/            # 只有根节点 + 脚本，UI 全部代码构建
+├─ scripts/
+│  ├─ autoload/       # GameData（存档/元进度）、Sfx（音效池+BGM）
+│  ├─ data/content.gd # 全部数值表（武器/敌人/地图/圣坛/遗物/星盘）
+│  ├─ game/           # world、player、enemy、weapon、projectile、pickup、fx_*
+│  ├─ ui/             # theme、hud、levelup、pause_overlay、star_chart
+│  └─ screens/        # 主菜单、备战、圣坛、结算
+├─ assets/
+│  ├─ sprites/        # 水彩贴图（含 anim/ 序列帧与 raw/ 源图）
+│  ├─ audio/          # 15 个程序合成音效 + 循环 BGM
+│  ├─ fonts/          # 思源黑体子集（见下方素材说明）
+│  └─ shaders/        # 暗角
+├─ tools/             # 贴图裁剪、序列帧打包、地面平铺、音频合成、自动截图
+└─ shots/             # 各界面验收截图
+```
+
+调平衡只改一个文件：`scripts/data/content.gd`——`RUN_TIME`、`HEROES`、`WEAPONS`、`PASSIVES`、`ENEMIES`、`MAPS`、`META`、`RELICS`、`TREE` 全在里面。
+
+## 开发 / 调试工具
+
+**免手动跑图**（AI 自动绕圈打怪 + 免伤 + 每 10 秒打印 `[SIM]` 状态）：
+
+```bash
+Godot --path <项目目录> res://scenes/game.tscn --autoplay --godmode
+```
+
+**自动截图**（输出到 `shots/`）：
+
+```bash
+Godot --path . res://tools/shot.tscn --screen=main_menu
+Godot --path . res://tools/shot.tscn --screen=prep
+Godot --path . res://tools/shot.tscn --screen=altar --tab=relic --grant=1
+Godot --path . res://tools/shot.tscn --screen=altar --tab=tree --treepath=flame --grant=1
+Godot --path . res://tools/shot.tscn --screen=game --wait=90 --autoplay --godmode
+Godot --path . res://tools/shot.tscn --screen=game --mode=levelup
+Godot --path . res://tools/shot.tscn --screen=game --mode=boss --wait=12
+```
+
+常用参数：`--grant=1` 内存里全解锁（不写存档）、`--gold=数量`、`--tab=meta|relic|tree`、`--treepath=holy|flame|soul`、`--hero=xx --map=xx`、`--out=文件名`、`--after=秒`、`--timescale=2` 加速时间、`--autoplay` 自动选卡打怪。
+
+**资源重建**：
+
+```bash
+Godot --headless --path . --import              # 重新导入
+Godot --headless --path . -s tools/trim_sprites.gd   # 裁贴图透明边
+Godot --headless --path . -s tools/pack_frames.gd    # 序列帧打包（raw/ → anim/）
+Godot --headless --path . -s tools/make_tiles.gd     # 地面无缝平铺
+python3 tools/gen_audio.py                           # 重新合成音效与 BGM
+```
+
+## 实现要点（想参与开发先看这里）
+
+- **敌人不自治**：`Enemy` 没有 `_physics_process`，由 `GameWorld` 统一 tick；邻近查询走 80px 网格空间哈希，分离推挤同处完成，260 同屏不掉帧。
+- **武器只有一个类**：`Weapon` 按 `kind` 分派 `melee_arc / projectile / orbit / nova / boomerang / chain / zone`，加新武器 = 在 `content.gd` 加一条数据 + 需要时补一个 `kind`。
+- **星盘运行时是参数表**：三派各有 `_holy_params() / _flame_params() / _soul_params()` 把节点折算成一组数值，几何函数只读参数——加节点不碰战斗代码。
+- **两套复用机制**：① `damage_enemy()` 检查敌人身上的 `mark_until` 印记，3 秒内受伤 +15%；② `projectile.gd` 支持 `on_hit` 回调，亡魂派节点大多挂在这上面。
+- **加成统一入口**：`GameData.meta_bonus()` 把圣坛等级 + 携带遗物 + 已点亮节点按 key 相加，`Player.recalc()` 一次性换算。
+- **难度曲线**在 `world.gd` 的 `_update_difficulty()`：血量、速度、刷怪间隔都随分钟推进，同屏上限 260。
+- **纸片人动画**：`pose_sprite.gd` 序列帧管手脚摆放（2 帧走路 + 待机 + 出手），程序化管起伏 / 挤压 / 受击 / 死亡，只改 transform 不加节点。
+
+## Roadmap
+
+- [ ] BOSS 第二阶段（现在只有冲锋 + 范围技两套动作）
+- [ ] 新角色的魂晶解锁与战斗内台词气泡
+- [ ] 手柄支持 / 移动端触屏
+- [ ] 修女 / 妖姬上线后的平衡数据验收（autoplay 曲线对比基线）
+- [ ] 后期同屏密度的视觉优化
+- [ ] 导出配置（Windows / macOS / Linux / Android）
+
+## 素材与致谢
+
+- **美术**：AI 生成的水彩绘本风贴图，经 `tools/trim_sprites.gd`、`tools/pack_frames.gd` 裁切打包。
+- **音频**：`tools/gen_audio.py` 程序合成（音效 + BGM），无第三方采样。
+- **字体**：[思源黑体 Source Han Sans CN Bold](https://github.com/adobe-fonts/source-han-sans) 子集（仅打包游戏文本用到的字符），按 [SIL Open Font License 1.1](assets/fonts/OFL.txt) 分发。
+- **引擎**：[Godot Engine](https://godotengine.org) 4.7。

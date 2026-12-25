@@ -1,0 +1,244 @@
+class_name Player
+extends Node2D
+
+## 玩家：移动、属性结算、武器挂载、受伤与复活。
+
+signal died
+
+const RADIUS := 16.0
+const SPRITE_HEIGHT := 92.0
+
+var world: Node = null
+var hero_id: String = "knight"
+var hero: Dictionary = {}
+
+var max_hp := 100.0
+var hp := 100.0
+var speed := 210.0
+var damage_mult := 1.0
+var cd_mult := 1.0
+var area_mult := 1.0
+var crit := 0.05
+var crit_mult := 2.0
+var armor := 0.0
+var pickup_radius := 108.0
+var regen := 0.0
+var gold_mult := 1.0
+var revives := 0
+var hurt_mult := 1.0
+
+var passives: Dictionary = {}     # id -> 等级
+var weapons: Dictionary = {}      # id -> Weapon
+var weapon_order: Array = []
+
+var facing := Vector2.RIGHT
+var iframes := 0.0
+var atk_lock := 0.0
+var alive := true
+var t := 0.0
+var moving := false
+
+var orbit_speed_bonus := 0.0   # 修女「灯火不灭」：低血时光盾加速
+var chain_ramp := 0.0          # 妖姬「雷音递进」：闪电每多跳一个目标的伤害增幅
+var low_hp := false            # 低血状态（提灯变亮）
+
+var pose: PoseSprite
+var _placeholder := false
+var _mods: Dictionary = {}
+
+
+func setup(p_world: Node, p_hero_id: String) -> void:
+	world = p_world
+	hero_id = p_hero_id
+	hero = GameContent.HEROES[hero_id]
+	chain_ramp = float(hero.get("chain_ramp", 0.0))
+	_mods = GameData.meta_bonus().duplicate()
+	recalc(true)
+	hp = max_hp
+	_build_sprite()
+	add_weapon(String(hero["start_weapon"]))
+	z_index = 20
+
+
+func _build_sprite() -> void:
+	pose = PoseSprite.new()
+	add_child(pose)
+	pose.setup(String(hero["sprite"]), SPRITE_HEIGHT)
+	_placeholder = not pose.has_tex
+
+
+# ------------------------------------------------------------------ 属性
+func recalc(full: bool = false) -> void:
+	var m := GameData.meta_bonus().duplicate()
+	for pid in passives.keys():
+		var lv := int(passives[pid])
+		if lv <= 0:
+			continue
+		var ap: Dictionary = GameContent.PASSIVES[pid]["apply"]
+		for k in ap.keys():
+			m[k] = float(m.get(k, 0.0)) + float(ap[k]) * lv
+	_mods = m
+
+	var old_max := max_hp
+	max_hp = (float(hero["hp"]) + float(m.get("hp", 0.0))) * maxf(0.4, 1.0 + float(m.get("hp_mult", 0.0)))
+	if not full:
+		hp = minf(max_hp, hp + maxf(0.0, max_hp - old_max))
+	hp = minf(hp, max_hp)
+	speed = float(hero["speed"]) * (1.0 + float(m.get("speed", 0.0)))
+	damage_mult = float(hero["damage"]) * (1.0 + float(m.get("damage", 0.0)))
+	cd_mult = clampf(1.0 - float(m.get("cd", 0.0)), 0.35, 1.0)
+	area_mult = 1.0 + float(m.get("area", 0.0))
+	crit = clampf(float(hero["crit"]) + float(m.get("crit", 0.0)), 0.0, 0.95)
+	armor = clampf(float(hero["armor"]) + float(m.get("armor", 0.0)), 0.0, 0.72)
+	pickup_radius = 108.0 * (1.0 + float(m.get("pickup", 0.0)))
+	regen = float(m.get("regen", 0.0))
+	gold_mult = 1.0 + float(m.get("gold", 0.0))
+	revives = int(m.get("revive", 0.0))
+	hurt_mult = 1.0 + float(m.get("hurt", 0.0))
+
+
+func add_passive(pid: String) -> void:
+	passives[pid] = int(passives.get(pid, 0)) + 1
+	recalc()
+
+
+func add_weapon(wid: String) -> void:
+	if weapons.has(wid):
+		return
+	var w := Weapon.new()
+	add_child(w)
+	w.setup(wid, self)
+	weapons[wid] = w
+	weapon_order.append(wid)
+
+
+func upgrade_weapon(wid: String) -> void:
+	if weapons.has(wid):
+		var w: Weapon = weapons[wid]
+		w.level = mini(w.level + 1, GameContent.weapon_level_cap())
+		if String(GameContent.WEAPONS[wid]["kind"]) == "orbit":
+			w.rebuild_orbit()
+
+
+func weapon_level(wid: String) -> int:
+	if weapons.has(wid):
+		return int((weapons[wid] as Weapon).level)
+	return 0
+
+
+# ------------------------------------------------------------------ 循环
+func _physics_process(delta: float) -> void:
+	if not alive:
+		return
+	t += delta
+	iframes = maxf(0.0, iframes - delta)
+	atk_lock = maxf(0.0, atk_lock - delta)
+
+	var dir := Vector2.ZERO
+	if world == null or not bool(world.get("accept_input")):
+		pass
+	elif bool(world.get("autoplay")):
+		dir = world.autopilot_dir()
+	else:
+		dir.x = Input.get_axis("move_left", "move_right")
+		dir.y = Input.get_axis("move_up", "move_down")
+	moving = dir.length_squared() > 0.01
+	if moving:
+		dir = dir.normalized()
+		position += dir * speed * delta
+		facing = dir
+
+	if regen > 0.0:
+		hp = minf(max_hp, hp + regen * delta)
+
+	_tick_passive()
+	_animate(delta)
+
+
+func _tick_passive() -> void:
+	var was_low := low_hp
+	low_hp = String(hero.get("passive", "")) == "lamp" and hp <= max_hp * 0.35
+	orbit_speed_bonus = 0.35 if low_hp else 0.0
+	if low_hp != was_low or low_hp:
+		queue_redraw()
+	if low_hp and not was_low and pose != null:
+		pose.attack("nova")   # 灯火不灭触发：举灯一亮，不是默默变红
+
+
+func _animate(delta: float) -> void:
+	if pose == null:
+		return
+	pose.tick(delta, moving, speed / 220.0, facing.x)
+	if iframes > 0.0:
+		pose.modulate.a = 0.45 + 0.55 * absf(sin(t * 32.0))
+	else:
+		pose.modulate.a = 1.0
+	if _placeholder:
+		queue_redraw()
+
+
+## 由 Weapon 在成功出手时回调，播对应武器的出手动作
+func on_attack(kind: String) -> void:
+	if pose == null or atk_lock > 0.0:
+		return
+	atk_lock = 0.30   # 六把武器同时开火时不至于连成一串抽搐，每 0.3s 最多一次挥击
+	pose.attack(kind)
+
+
+## 被打中：朝打击来向反方向缩一下
+func on_hurt(from_pos: Vector2) -> void:
+	if pose != null:
+		pose.hurt(position - from_pos)
+
+
+func take_damage(amount: float, from_pos: Vector2 = Vector2.INF) -> void:
+	if not alive or iframes > 0.0:
+		return
+	if world != null and bool(world.get("godmode")):
+		return
+	var extra_armor := 0.0
+	if String(hero.get("passive", "")) == "lamp" and hp <= max_hp * 0.35:
+		extra_armor = 0.18
+	var dmg := amount * hurt_mult * (1.0 - clampf(armor + extra_armor, 0.0, 0.72))
+	hp -= dmg
+	iframes = 0.6
+	if from_pos != Vector2.INF:
+		on_hurt(from_pos)
+	if world != null:
+		world.on_player_hurt(dmg)
+	Sfx.play("hurt", -2.0, 1.0, 0.12)
+	if hp <= 0.0:
+		if revives > 0:
+			revives -= 1
+			hp = max_hp * 0.5
+			iframes = 2.2
+			if world != null:
+				world.on_revive()
+		else:
+			hp = 0.0
+			alive = false
+			if pose != null:
+				pose.death()
+			died.emit()
+
+
+func heal(amount: float) -> void:
+	hp = minf(max_hp, hp + amount)
+
+
+func _draw() -> void:
+	# 影子
+	draw_set_transform(Vector2(0, 3), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, 17.0, Color(0.0, 0.0, 0.0, 0.30))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_arc(Vector2(0, 2), 27.0, 0.0, TAU, 40, Color(0.95, 0.85, 0.55, 0.30), 2.0)
+	draw_arc(Vector2(0, 2), 31.0, 0.0, TAU, 40, Color(0.95, 0.85, 0.55, 0.12), 3.0)
+	if low_hp:
+		# 灯火不灭：低血时脚下一圈暖橙光斑，一眼看出"现在很硬"
+		var pulse := 0.5 + 0.5 * sin(t * 6.0)
+		draw_circle(Vector2(0, 2), 40.0 + pulse * 4.0, Color(1.0, 0.72, 0.36, 0.10 + 0.06 * pulse))
+		draw_arc(Vector2(0, 2), 36.0, 0.0, TAU, 46, Color(1.0, 0.78, 0.42, 0.55), 2.5)
+	if _placeholder:
+		var c: Color = hero.get("color", Color("c8a24a"))
+		draw_circle(Vector2(0, -34), 20.0, c)
+		draw_rect(Rect2(-10, -22, 20, 30), c.darkened(0.35))

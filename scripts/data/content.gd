@@ -1,0 +1,473 @@
+class_name GameContent
+extends RefCounted
+
+## 全局数值与内容表。所有平衡性参数集中在这里，调手感只改这个文件。
+
+const RUN_TIME := 480.0      # 一局时长（秒），到点刷 Boss，击杀 Boss 通关
+const WEAPON_SLOTS := 6      # 最多携带武器数
+
+# ---------------------------------------------------------------- 角色
+const HEROES := {
+	"knight": {
+		"name": "铁皮骑士",
+		"tag": "重甲 · 近战",
+		"desc": "被地牢吞下的第四十七位骑士。盔甲比他本人更能打，头盔里全是勇气和霉味。",
+		"hp": 130, "speed": 190, "damage": 1.0, "armor": 0.15,
+		"crit": 0.05, "start_weapon": "sword",
+		"sprite": "knight", "color": Color("c8a24a"),
+		"zh": "生命高、减伤强，前期最稳的莽夫。"
+	},
+	"mage": {
+		"name": "灰烬法师",
+		"tag": "脆皮 · 爆发",
+		"desc": "为了寻找一页丢失的禁咒，把整座塔都烧了。他说那是意外，但听起来不太像。",
+		"hp": 88, "speed": 202, "damage": 1.22, "armor": 0.0,
+		"crit": 0.08, "start_weapon": "bolt",
+		"sprite": "mage", "color": Color("7f9ec4"),
+		"zh": "伤害加成最高，靠距离和范围滚雪球。"
+	},
+	"ranger": {
+		"name": "游荡游侠",
+		"tag": "迅捷 · 暴击",
+		"desc": "在墓园里迷路三年，靠吃怪物口粮活了下来。现在跑得比乌鸦还快。",
+		"hp": 100, "speed": 218, "damage": 1.0, "armor": 0.05,
+		"crit": 0.18, "start_weapon": "dagger",
+		"sprite": "ranger", "color": Color("8fae7a"),
+		"zh": "移速与暴击出色，跑图捡经验最舒服。"
+	},
+	"sister": {
+		"name": "提灯修女",
+		"tag": "护体 · 站桩",
+		"desc": "圣堂派她来给地牢的亡者做临终关怀。她到了才发现，这里没有一个打算临终，只好先关怀它们的头。",
+		"hp": 118, "speed": 196, "damage": 1.04, "armor": 0.12,
+		"crit": 0.05, "start_weapon": "orbit",
+		"sprite": "sister", "color": Color("d8a45e"), "passive": "lamp",
+		"zh": "光轮贴身转，站着不动也能磨——最省心的站桩流。"
+	},
+	"dancer": {
+		"name": "紫电妖姬",
+		"tag": "妩媚 · 炸群",
+		"desc": "酒馆头牌，一支舞能让整条街安静下来。雨夜她吞下一颗本要替她赎身的雷髓珠——现在谁碰她谁麻，排队的人反倒更多了。",
+		"hp": 86, "speed": 214, "damage": 1.15, "armor": 0.0,
+		"crit": 0.20, "start_weapon": "chain",
+		"sprite": "dancer", "color": Color("9d86cc"), "passive": "cadence",
+		"chain_ramp": 0.12,
+		"zh": "先把怪引成一堆，再落雷——跳数越多，伤害越狠。"
+	},
+}
+
+# ---------------------------------------------------------------- 武器
+# kind: melee_arc / projectile / orbit / nova / boomerang / chain / zone
+const WEAPONS := {
+	"sword": {
+		"name": "长剑挥砍", "kind": "melee_arc",
+		"glyph": "剑", "color": Color("d9c6a0"), "icon": "",
+		"desc": "朝面向方向挥出弧形刀气，近身清场。",
+		"base": {"damage": 26.0, "cooldown": 0.95, "range": 96.0, "arc": 120.0, "knock": 150.0},
+		"growth": {"damage": 7.0, "cooldown": -0.05, "range": 11.0, "arc": 6.0, "knock": 20.0},
+		"stat_text": {"damage": "伤害", "range": "范围", "cooldown": "冷却"},
+	},
+	"bolt": {
+		"name": "圣光弹", "kind": "projectile",
+		"glyph": "光", "color": Color("e8d493"), "icon": "bolt",
+		"desc": "自动锁定最近的敌人，射出追踪光弹。",
+		"base": {"damage": 18.0, "cooldown": 1.05, "count": 2.0, "pierce": 0.0, "speed": 520.0, "life": 1.6},
+		"growth": {"damage": 6.0, "cooldown": -0.06, "count": 0.5, "pierce": 0.3, "speed": 30.0},
+		"stat_text": {"damage": "伤害", "count": "弹数", "pierce": "穿透"},
+	},
+	"orbit": {
+		"name": "环绕圣盾", "kind": "orbit",
+		"glyph": "盾", "color": Color("b9c8d8"), "icon": "shield",
+		"desc": "召唤环绕自身的圣盾，触碰到的敌人持续受伤。",
+		"base": {"damage": 13.0, "cooldown": 0.0, "count": 2.0, "radius": 82.0, "speed": 2.3, "hit_cd": 0.42},
+		"growth": {"damage": 4.5, "count": 0.75, "radius": 7.0, "speed": 0.12},
+		"stat_text": {"damage": "伤害", "count": "盾数", "radius": "半径"},
+	},
+	"nova": {
+		"name": "烈焰新星", "kind": "nova",
+		"glyph": "焰", "color": Color("d08055"), "icon": "",
+		"desc": "以自身为中心炸开一圈火环，清空贴身怪群。",
+		"base": {"damage": 26.0, "cooldown": 3.20, "radius": 155.0, "speed": 420.0},
+		"growth": {"damage": 10.0, "cooldown": -0.22, "radius": 22.0, "speed": 20.0},
+		"stat_text": {"damage": "伤害", "radius": "半径", "cooldown": "冷却"},
+	},
+	"dagger": {
+		"name": "回旋匕首", "kind": "boomerang",
+		"glyph": "匕", "color": Color("a8bbb0"), "icon": "dagger",
+		"desc": "掷出会自动飞回的匕首，来去都割人。",
+		"base": {"damage": 17.0, "cooldown": 1.75, "count": 1.0, "range": 230.0, "speed": 540.0},
+		"growth": {"damage": 6.0, "cooldown": -0.11, "count": 0.5, "range": 18.0, "speed": 25.0},
+		"stat_text": {"damage": "伤害", "count": "数量", "range": "射程"},
+	},
+	"chain": {
+		"name": "雷霆锁链", "kind": "chain",
+		"glyph": "雷", "color": Color("a9b8d8"), "icon": "",
+		"desc": "在敌人之间弹射的闪电，越密集越爽。",
+		"base": {"damage": 18.0, "cooldown": 2.60, "chains": 3.0, "range": 300.0},
+		"growth": {"damage": 7.0, "cooldown": -0.18, "chains": 0.7, "range": 18.0},
+		"stat_text": {"damage": "伤害", "chains": "跳数", "range": "射程"},
+	},
+	"sanctuary": {
+		"name": "圣水领域", "kind": "zone",
+		"glyph": "水", "color": Color("9cc4bd"), "icon": "",
+		"desc": "在敌人最密处泼洒圣水，留下持续灼烧的水洼。",
+		"base": {"damage": 8.0, "cooldown": 4.80, "radius": 78.0, "duration": 4.0, "tick": 0.4},
+		"growth": {"damage": 3.2, "cooldown": -0.35, "radius": 10.0, "duration": 0.5},
+		"stat_text": {"damage": "每秒伤害", "radius": "范围", "cooldown": "冷却"},
+	},
+}
+
+# ---------------------------------------------------------------- 被动
+const PASSIVES := {
+	"might":  {"name": "力量", "glyph": "力", "color": Color("c8705a"), "max": 5, "desc": "全部武器伤害 +12%",
+		"apply": {"damage": 0.12}},
+	"haste":  {"name": "急速", "glyph": "速", "color": Color("d9b45a"), "max": 5, "desc": "攻击冷却 -8%",
+		"apply": {"cd": 0.08}},
+	"swift":  {"name": "疾行", "glyph": "行", "color": Color("8fae7a"), "max": 5, "desc": "移动速度 +7%",
+		"apply": {"speed": 0.07}},
+	"vigor":  {"name": "体魄", "glyph": "体", "color": Color("c08080"), "max": 5, "desc": "生命上限 +20，并立刻回复",
+		"apply": {"hp": 20.0}},
+	"armor":  {"name": "铁甲", "glyph": "甲", "color": Color("9aa4ad"), "max": 4, "desc": "受到伤害 -5%",
+		"apply": {"armor": 0.05}},
+	"magnet": {"name": "磁石", "glyph": "磁", "color": Color("a89ac4"), "max": 4, "desc": "经验拾取范围 +25%",
+		"apply": {"pickup": 0.25}},
+	"luck":   {"name": "幸运", "glyph": "运", "color": Color("e0c060"), "max": 5, "desc": "暴击率 +6%",
+		"apply": {"crit": 0.06}},
+	"regen":  {"name": "再生", "glyph": "愈", "color": Color("8fb89a"), "max": 5, "desc": "每秒回复 0.5 生命",
+		"apply": {"regen": 0.5}},
+	"expanse":{"name": "扩张", "glyph": "扩", "color": Color("c4a0c0"), "max": 5, "desc": "技能范围 +10%",
+		"apply": {"area": 0.10}},
+}
+
+# ---------------------------------------------------------------- 敌人
+const ENEMIES := {
+	"skeleton": {"name": "骷髅兵", "hp": 30.0, "speed": 90.0, "damage": 8.0, "xp": 1.0, "radius": 18.0,
+		"height": 70.0, "gold": 0.05, "sprite": "skeleton", "windup": 0.0},
+	"ghoul":    {"name": "腐尸", "hp": 54.0, "speed": 70.0, "damage": 13.0, "xp": 2.0, "radius": 22.0,
+		"height": 82.0, "gold": 0.08, "sprite": "ghoul", "windup": 0.0},
+	"bat":      {"name": "墓蝠", "hp": 17.0, "speed": 158.0, "damage": 6.0, "xp": 1.0, "radius": 13.0,
+		"height": 48.0, "gold": 0.04, "sprite": "bat", "windup": 0.0, "erratic": 1.0},
+	"wraith":   {"name": "哀嚎幽魂", "hp": 46.0, "speed": 84.0, "damage": 11.0, "xp": 2.0, "radius": 19.0,
+		"height": 78.0, "gold": 0.09, "sprite": "wraith", "windup": 0.0, "ghost": 1.0},
+	"imp":      {"name": "熔岩小鬼", "hp": 34.0, "speed": 112.0, "damage": 9.0, "xp": 1.0, "radius": 17.0,
+		"height": 66.0, "gold": 0.07, "sprite": "imp", "windup": 0.0, "erratic": 0.5},
+	"golem":    {"name": "石像魔", "hp": 138.0, "speed": 52.0, "damage": 20.0, "xp": 4.0, "radius": 28.0,
+		"height": 96.0, "gold": 0.18, "sprite": "golem", "windup": 0.0},
+}
+
+const BOSSES := {
+	"boss_guard": {"name": "地牢守卫·格雷姆", "hp": 2600.0, "speed": 84.0, "damage": 28.0, "xp": 70.0,
+		"radius": 48.0, "height": 196.0, "gold": 1.0, "sprite": "boss_guard", "boss": true},
+	"boss_lich":  {"name": "亡灵君王·瓦洛斯", "hp": 3000.0, "speed": 74.0, "damage": 26.0, "xp": 80.0,
+		"radius": 46.0, "height": 190.0, "gold": 1.0, "sprite": "boss_lich", "boss": true},
+	"boss_demon": {"name": "深渊领主·卡尔", "hp": 3400.0, "speed": 88.0, "damage": 32.0, "xp": 90.0,
+		"radius": 50.0, "height": 206.0, "gold": 1.0, "sprite": "boss_demon", "boss": true},
+}
+
+# ---------------------------------------------------------------- 地图
+const MAPS := {
+	"dungeon": {
+		"name": "腐旧地牢", "danger": 1, "bg": "floor_dungeon",
+		"ambient": Color(1.0, 0.96, 0.92), "overlay": Color(0.10, 0.08, 0.10, 0.18),
+		"base": Color("2b2219"),
+		"desc": "铁链、霉斑和从没清干净的怪物。新手屠夫的练兵场。",
+		"pool": {"skeleton": 6.0, "ghoul": 1.2, "bat": 2.6},
+		"elite": "ghoul", "boss": "boss_guard", "hp_mult": 1.0,
+	},
+	"grave": {
+		"name": "荒芜墓园", "danger": 2, "bg": "floor_grave",
+		"ambient": Color(0.90, 0.96, 0.98), "overlay": Color(0.06, 0.10, 0.12, 0.22),
+		"base": Color("1f2725"),
+		"desc": "雾比石头还冷。幽魂会从墓碑后面贴脸出现。",
+		"pool": {"ghoul": 2.6, "wraith": 4.0, "bat": 2.0},
+		"elite": "wraith", "boss": "boss_lich", "hp_mult": 1.18,
+	},
+	"abyss": {
+		"name": "熔火深渊", "danger": 3, "bg": "floor_abyss",
+		"ambient": Color(1.05, 0.92, 0.86), "overlay": Color(0.16, 0.06, 0.05, 0.20),
+		"base": Color("26140f"),
+		"desc": "地面烫脚，怪物烫手。出口据说在更深的地方。",
+		"pool": {"imp": 4.6, "golem": 1.2, "bat": 1.8},
+		"elite": "imp", "boss": "boss_demon", "hp_mult": 1.35,
+	},
+}
+
+# ---------------------------------------------------------------- 元进度（圣坛）
+const META := {
+	"vitality": {"name": "体魄", "glyph": "体", "max": 10, "cost": 25.0, "step": 18.0,
+		"desc": "每级生命上限 +12", "apply": {"hp": 12.0}},
+	"power":    {"name": "力量", "glyph": "力", "max": 10, "cost": 30.0, "step": 22.0,
+		"desc": "每级伤害 +6%", "apply": {"damage": 0.06}},
+	"agility":  {"name": "灵巧", "glyph": "速", "max": 8, "cost": 28.0, "step": 20.0,
+		"desc": "每级攻速 +3%", "apply": {"cd": 0.03}},
+	"stride":   {"name": "长腿", "glyph": "行", "max": 8, "cost": 24.0, "step": 18.0,
+		"desc": "每级移速 +4%", "apply": {"speed": 0.04}},
+	"greed":    {"name": "贪婪", "glyph": "魂", "max": 5, "cost": 40.0, "step": 30.0,
+		"desc": "每级魂晶获取 +12%", "apply": {"gold": 0.12}},
+	"pull":     {"name": "引力", "glyph": "磁", "max": 5, "cost": 26.0, "step": 18.0,
+		"desc": "每级拾取范围 +20%", "apply": {"pickup": 0.20}},
+	"fortune":  {"name": "财运", "glyph": "运", "max": 5, "cost": 34.0, "step": 24.0,
+		"desc": "每级暴击率 +3%", "apply": {"crit": 0.03}},
+	"revive":   {"name": "不屈", "glyph": "生", "max": 2, "cost": 120.0, "step": 180.0,
+		"desc": "每级多一次原地复活（半血）", "apply": {"revive": 1.0}},
+}
+
+
+# ---------------------------------------------------------------- 遗物
+# 相对独立的第二条线：买断制，随身携带（默认 1 格，可买到第 2 格）。
+# apply 走和圣坛同一套 key，引擎侧无需改；特殊规则由 world 读 id 实现。
+const RELIC_SLOT_COST := 320
+
+const RELICS := {
+	"bloodpact": {"name": "血契", "glyph": "血", "color": Color("b8554e"), "cost": 160,
+		"desc": "生命上限 -20%，伤害 +30%", "apply": {"hp_mult": -0.20, "damage": 0.30}},
+	"scavenger": {"name": "拾荒者之袋", "glyph": "袋", "color": Color("b99a55"), "cost": 110,
+		"desc": "拾取范围 +70%，魂晶获取 -30%", "apply": {"pickup": 0.70, "gold": -0.30}},
+	"ember":     {"name": "不灭余烬", "glyph": "烬", "color": Color("c4733c"), "cost": 190,
+		"desc": "每 45 秒自动爆发一次烈焰新星，不需要武器", "apply": {}},
+	"greedeye":  {"name": "贪婪之瞳", "glyph": "瞳", "color": Color("8f6fb0"), "cost": 170,
+		"desc": "精英额外掉 3 颗经验宝石", "apply": {}},
+	"glasscloak":{"name": "疾风披风", "glyph": "风", "color": Color("6f9f8c"), "cost": 140,
+		"desc": "移速 +18%，但受到的伤害 +15%", "apply": {"speed": 0.18, "hurt": 0.15}},
+	"twinblade": {"name": "双刃契约", "glyph": "刃", "color": Color("a0704f"), "cost": 180,
+		"desc": "攻击冷却 -25%，伤害 -15%", "apply": {"cd": 0.25, "damage": -0.15}},
+	"collector": {"name": "收藏家之手", "glyph": "藏", "color": Color("c8a24a"), "cost": 230,
+		"desc": "开局直接升 1 级，多拿一次三选一", "apply": {}},
+	"pendulum":  {"name": "钟摆护符", "glyph": "摆", "color": Color("7f93b8"), "cost": 250,
+		"desc": "每 60 秒获得 3 秒无敌", "apply": {}},
+}
+
+# ---------------------------------------------------------------- 技能树（星盘）
+# 每派一张星盘：核心居中心，节点写「环号 ring + 角度 deg」自动排布，parent 决定连线与解锁顺序。
+# 点亮即永久生效，不限制点亮数量；但子节点必须先点亮父节点。
+const TREE := {
+	"holy": {
+		"name": "圣光", "color": Color("d8c07a"), "motto": "把光砸下来",
+		"nodes": [
+			{"id": "holy_core", "name": "审判之光", "glyph": "核", "ring": 0, "deg": 0, "parent": "", "cost": 180,
+				"desc": "每 6 秒在敌群最密处落下一道光柱，范围伤害"},
+			# 环1：四条主枝
+			{"id": "holy_wrath", "name": "炽烈", "glyph": "烈", "ring": 1, "deg": 90, "parent": "holy_core", "cost": 80,
+				"desc": "光柱伤害 +40%"},
+			{"id": "holy_wide", "name": "广照", "glyph": "广", "ring": 1, "deg": 180, "parent": "holy_core", "cost": 80,
+				"desc": "光柱范围 +35%"},
+			{"id": "holy_haste", "name": "急祷", "glyph": "急", "ring": 1, "deg": 270, "parent": "holy_core", "cost": 80,
+				"desc": "光柱间隔 -1.5 秒"},
+			{"id": "holy_vigor", "name": "祷者之韧", "glyph": "韧", "ring": 1, "deg": 0, "parent": "holy_core", "cost": 60,
+				"desc": "生命上限 +25，减伤 +5%", "apply": {"hp": 25.0, "armor": 0.05}},
+			# 环2：六节点
+			{"id": "holy_scorch", "name": "灼印", "glyph": "印", "ring": 2, "deg": 62, "parent": "holy_wrath", "cost": 120,
+				"desc": "光柱命中的敌人被灼印 3 秒，期间受到的伤害 +15%；击退翻倍"},
+			{"id": "holy_focus", "name": "聚焦", "glyph": "焦", "ring": 2, "deg": 112, "parent": "holy_wrath", "cost": 130,
+				"desc": "光柱范围 -20%，伤害 +40%"},
+			{"id": "holy_emberpool", "name": "余烬池", "glyph": "烬", "ring": 2, "deg": 150, "parent": "holy_wide", "cost": 140,
+				"desc": "光柱落点留下 2 秒燃烧地面"},
+			{"id": "holy_reach", "name": "远播", "glyph": "播", "ring": 2, "deg": 205, "parent": "holy_wide", "cost": 100,
+				"desc": "光柱范围 +20%"},
+			{"id": "holy_crit", "name": "锐祷", "glyph": "锐", "ring": 2, "deg": 285, "parent": "holy_haste", "cost": 110,
+				"desc": "暴击率 +12%", "apply": {"crit": 0.12}},
+			{"id": "holy_mercy", "name": "圣辉", "glyph": "辉", "ring": 2, "deg": 20, "parent": "holy_vigor", "cost": 120,
+				"desc": "击杀敌人有 15% 概率回复 2 点生命"},
+			# 环3：六节点
+			{"id": "holy_mark", "name": "共鸣", "glyph": "共", "ring": 3, "deg": 55, "parent": "holy_scorch", "cost": 190,
+				"desc": "每点亮一个圣光节点，光柱伤害 +2%"},
+			{"id": "holy_condemn", "name": "断罪", "glyph": "断", "ring": 3, "deg": 105, "parent": "holy_focus", "cost": 190,
+				"desc": "光柱对精英与 Boss 伤害 +45%"},
+			{"id": "holy_spread", "name": "蔓延", "glyph": "蔓", "ring": 3, "deg": 140, "parent": "holy_emberpool", "cost": 170,
+				"desc": "余烬池半径 +50%，持续 +1 秒"},
+			{"id": "holy_grace", "name": "圣泉", "glyph": "泉", "ring": 3, "deg": 350, "parent": "holy_mercy", "cost": 170,
+				"desc": "每道光柱命中时回复 3 点生命"},
+			{"id": "holy_twin", "name": "双柱审判", "glyph": "双", "ring": 3, "deg": 285, "parent": "holy_crit", "cost": 210,
+				"desc": "每次降下两道光柱"},
+			{"id": "holy_watch", "name": "守望", "glyph": "守", "ring": 3, "deg": 42, "parent": "holy_mercy", "cost": 180,
+				"desc": "生命低于 35% 时，光柱间隔减半"},
+			# 环4：三个终局
+			{"id": "holy_doom", "name": "神罚", "glyph": "罚", "ring": 4, "deg": 50, "parent": "holy_mark", "cost": 300,
+				"desc": "光柱落点 0.35 秒后再炸一次，60% 伤害"},
+			{"id": "holy_eternal", "name": "永燃", "glyph": "燃", "ring": 4, "deg": 130, "parent": "holy_spread", "cost": 310,
+				"desc": "余烬池上限 3 → 6 处，伤害 +60%"},
+			{"id": "holy_zenith", "name": "天穹", "glyph": "穹", "ring": 4, "deg": 300, "parent": "holy_twin", "cost": 340,
+				"desc": "光柱 +1，间隔 -1 秒"},
+		],
+	},
+	"flame": {
+		"name": "烈焰", "color": Color("c4733c"), "motto": "贴身就是死",
+		"nodes": [
+			{"id": "flame_core", "name": "熔核", "glyph": "核", "ring": 0, "deg": 0, "parent": "", "cost": 180,
+				"desc": "周身常驻灼烧光环，持续烧贴身敌人"},
+			# 环1：四条主枝
+			{"id": "flame_p1", "name": "炽焰", "glyph": "焰", "ring": 1, "deg": 90, "parent": "flame_core", "cost": 70,
+				"desc": "光环半径 +30%"},
+			{"id": "flame_p2", "name": "爆燃", "glyph": "爆", "ring": 1, "deg": 180, "parent": "flame_core", "cost": 80,
+				"desc": "敌人死亡时爆裂，概率 15% → 38%"},
+			{"id": "flame_ult", "name": "熔核喷发", "glyph": "喷", "ring": 1, "deg": 270, "parent": "flame_core", "cost": 90,
+				"desc": "每 5 秒向四周喷出一圈火环"},
+			{"id": "flame_iron", "name": "浴火之躯", "glyph": "躯", "ring": 1, "deg": 0, "parent": "flame_core", "cost": 60,
+				"desc": "生命上限 +20，减伤 +8%", "apply": {"hp": 20.0, "armor": 0.08}},
+			# 环2：六节点
+			{"id": "flame_burn", "name": "焚身", "glyph": "焚", "ring": 2, "deg": 62, "parent": "flame_p1", "cost": 130,
+				"desc": "光环伤害 +35%"},
+			{"id": "flame_ash", "name": "灰烬", "glyph": "灰", "ring": 2, "deg": 118, "parent": "flame_p1", "cost": 110,
+				"desc": "光环内的敌人移动速度 -25%"},
+			{"id": "flame_chain", "name": "连锁", "glyph": "链", "ring": 2, "deg": 150, "parent": "flame_p2", "cost": 120,
+				"desc": "爆裂范围 +55%"},
+			{"id": "flame_fuse", "name": "硫磺", "glyph": "磺", "ring": 2, "deg": 205, "parent": "flame_p2", "cost": 120,
+				"desc": "爆裂在落点留下 2 秒燃烧地面"},
+			{"id": "flame_double", "name": "双喷", "glyph": "叠", "ring": 2, "deg": 262, "parent": "flame_ult", "cost": 130,
+				"desc": "火环连喷两圈"},
+			{"id": "flame_ground", "name": "地火", "glyph": "地", "ring": 2, "deg": 300, "parent": "flame_ult", "cost": 110,
+				"desc": "火环喷发后原地留下 2.5 秒火池"},
+			# 环3：六节点
+			{"id": "flame_inferno", "name": "炼狱", "glyph": "狱", "ring": 3, "deg": 60, "parent": "flame_burn", "cost": 200,
+				"desc": "光环伤害再 +45%"},
+			{"id": "flame_heart", "name": "烬心", "glyph": "芯", "ring": 3, "deg": 112, "parent": "flame_ash", "cost": 180,
+				"desc": "受到伤害时 20% 概率立刻爆发一圈火环"},
+			{"id": "flame_p3", "name": "引信", "glyph": "信", "ring": 3, "deg": 145, "parent": "flame_chain", "cost": 190,
+				"desc": "爆裂伤害 +50%"},
+			{"id": "flame_tar", "name": "焦油", "glyph": "焦", "ring": 3, "deg": 192, "parent": "flame_fuse", "cost": 170,
+				"desc": "燃烧地面范围 +50%，持续 +1.5 秒"},
+			{"id": "flame_triple", "name": "三喷", "glyph": "三", "ring": 3, "deg": 250, "parent": "flame_double", "cost": 210,
+				"desc": "火环连喷三圈"},
+			{"id": "flame_pyre", "name": "火葬", "glyph": "葬", "ring": 3, "deg": 298, "parent": "flame_ground", "cost": 170,
+				"desc": "火池伤害 +60%，半径 +30%"},
+			# 环4：三个终局
+			{"id": "flame_meteor", "name": "陨火", "glyph": "陨", "ring": 4, "deg": 75, "parent": "flame_inferno", "cost": 300,
+				"desc": "每 8 秒在敌群最密处砸下一颗陨石"},
+			{"id": "flame_hellfire", "name": "狂爆", "glyph": "狂", "ring": 4, "deg": 150, "parent": "flame_p3", "cost": 320,
+				"desc": "爆裂必定触发，伤害再 +30%"},
+			{"id": "flame_volcano", "name": "熔城", "glyph": "城", "ring": 4, "deg": 265, "parent": "flame_triple", "cost": 340,
+				"desc": "火环喷发间隔 5 秒 → 2.5 秒"},
+		],
+	},
+	"soul": {
+		"name": "亡魂", "color": Color("8f6fb0"), "motto": "杀得越多，回得越快",
+		"nodes": [
+			{"id": "soul_core", "name": "灵魂收割", "glyph": "核", "ring": 0, "deg": 0, "parent": "", "cost": 180,
+				"desc": "每击杀 8 只怪，射出一枚高伤追踪灵魂弹"},
+			# 环1：四条主枝
+			{"id": "soul_p1", "name": "贪食", "glyph": "贪", "ring": 1, "deg": 90, "parent": "soul_core", "cost": 70,
+				"desc": "触发需求 8 只 → 6 只"},
+			{"id": "soul_p2", "name": "穿透", "glyph": "穿", "ring": 1, "deg": 180, "parent": "soul_core", "cost": 70,
+				"desc": "灵魂弹穿透 +1"},
+			{"id": "soul_p3", "name": "重铸", "glyph": "铸", "ring": 1, "deg": 270, "parent": "soul_core", "cost": 80,
+				"desc": "灵魂弹伤害 +50%"},
+			{"id": "soul_ult", "name": "溢流", "glyph": "溢", "ring": 1, "deg": 0, "parent": "soul_core", "cost": 90,
+				"desc": "每次收割回复 6 点生命并额外掉一颗宝石"},
+			# 环2：六节点
+			{"id": "soul_swarm", "name": "群鬼", "glyph": "群", "ring": 2, "deg": 62, "parent": "soul_p1", "cost": 120,
+				"desc": "触发需求 6 只 → 4 只"},
+			{"id": "soul_twin", "name": "双魂", "glyph": "双", "ring": 2, "deg": 118, "parent": "soul_p1", "cost": 130,
+				"desc": "每次收割同时射出两枚"},
+			{"id": "soul_pierce", "name": "贯穿", "glyph": "贯", "ring": 2, "deg": 150, "parent": "soul_p2", "cost": 110,
+				"desc": "穿透再 +2"},
+			{"id": "soul_split", "name": "裂魂", "glyph": "裂", "ring": 2, "deg": 205, "parent": "soul_p2", "cost": 120,
+				"desc": "灵魂弹命中后炸出一圈魂浪（60% 伤害）"},
+			{"id": "soul_heavy", "name": "重锤", "glyph": "锤", "ring": 2, "deg": 262, "parent": "soul_p3", "cost": 130,
+				"desc": "灵魂弹伤害再 +40%"},
+			{"id": "soul_leech", "name": "噬魂", "glyph": "噬", "ring": 2, "deg": 300, "parent": "soul_ult", "cost": 120,
+				"desc": "收割回血 6 → 10，额外掉一颗宝石"},
+			# 环3：六节点
+			{"id": "soul_legion", "name": "鬼军", "glyph": "军", "ring": 3, "deg": 60, "parent": "soul_swarm", "cost": 200,
+				"desc": "触发需求 4 只 → 3 只"},
+			{"id": "soul_reap", "name": "割魂", "glyph": "割", "ring": 3, "deg": 112, "parent": "soul_twin", "cost": 180,
+				"desc": "灵魂弹击杀敌人时回复 1 枚魂晶"},
+			{"id": "soul_void", "name": "虚空", "glyph": "虚", "ring": 3, "deg": 145, "parent": "soul_pierce", "cost": 190,
+				"desc": "灵魂弹穿透无限"},
+			{"id": "soul_echo", "name": "残响", "glyph": "响", "ring": 3, "deg": 192, "parent": "soul_split", "cost": 170,
+				"desc": "魂浪范围 +50%，伤害 +40%"},
+			{"id": "soul_mark", "name": "魂印", "glyph": "印", "ring": 3, "deg": 250, "parent": "soul_heavy", "cost": 200,
+				"desc": "灵魂弹命中的敌人被魂印 3 秒，期间受伤 +15%"},
+			{"id": "soul_blood", "name": "血祭", "glyph": "血", "ring": 3, "deg": 298, "parent": "soul_leech", "cost": 180,
+				"desc": "每次收割回复 3% 最大生命"},
+			# 环4：三个终局
+			{"id": "soul_tide", "name": "魂潮", "glyph": "潮", "ring": 4, "deg": 64, "parent": "soul_legion", "cost": 300,
+				"desc": "每 12 杀额外喷出 8 枚扇形魂弹"},
+			{"id": "soul_harvest", "name": "大收割", "glyph": "收", "ring": 4, "deg": 116, "parent": "soul_reap", "cost": 320,
+				"desc": "触发需求再 -1，灵魂弹伤害 +40%"},
+			{"id": "soul_death", "name": "渡亡", "glyph": "渡", "ring": 4, "deg": 158, "parent": "soul_void", "cost": 340,
+				"desc": "灵魂弹击杀的敌人有 25% 概率再射出一枚"},
+		],
+	},
+}
+
+
+static func tree_paths() -> Array:
+	return TREE.keys()
+
+
+static func tree_nodes(path_id: String) -> Array:
+	return TREE[path_id]["nodes"]
+
+
+static func tree_node(id: String) -> Dictionary:
+	for pid in TREE.keys():
+		for n in TREE[pid]["nodes"]:
+			if String(n["id"]) == id:
+				var out: Dictionary = n.duplicate()
+				out["path"] = pid
+				return out
+	return {}
+
+
+static func tree_path_of(id: String) -> String:
+	for pid in TREE.keys():
+		for n in TREE[pid]["nodes"]:
+			if String(n["id"]) == id:
+				return String(pid)
+	return ""
+
+
+static func tree_core_id(path_id: String) -> String:
+	for n in TREE[path_id]["nodes"]:
+		if String(n["parent"]) == "":
+			return String(n["id"])
+	return ""
+
+
+static func tree_children(path_id: String, id: String) -> Array:
+	var out: Array = []
+	for n in TREE[path_id]["nodes"]:
+		if String(n["parent"]) == id:
+			out.append(String(n["id"]))
+	return out
+
+
+static func tree_depth(path_id: String, id: String) -> int:
+	var d := 0
+	var cur := id
+	while cur != "":
+		var n := tree_node(cur)
+		if n.is_empty():
+			break
+		cur = String(n["parent"])
+		d += 1
+	return d
+
+# ---------------------------------------------------------------- 工具函数
+static func sprite_path(key: String) -> String:
+	return "res://assets/sprites/%s.png" % key
+
+static func weapon_stats(id: String, lv: int) -> Dictionary:
+	var w: Dictionary = WEAPONS[id]
+	var s: Dictionary = (w["base"] as Dictionary).duplicate()
+	var g: Dictionary = w["growth"]
+	var steps: int = maxi(lv - 1, 0)
+	for k in g.keys():
+		s[k] = float(s.get(k, 0.0)) + float(g[k]) * steps
+	if s.has("count"):
+		s["count"] = max(1, int(round(float(s["count"]))))
+	if s.has("pierce"):
+		s["pierce"] = int(floor(float(s["pierce"])))
+	if s.has("chains"):
+		s["chains"] = max(2, int(round(float(s["chains"]))))
+	if s.has("cooldown"):
+		s["cooldown"] = max(float(s["cooldown"]), 0.12)
+	return s
+
+static func weapon_level_cap() -> int:
+	return 5
+
+static func shorten(v: float) -> String:
+	if abs(v - round(v)) < 0.05:
+		return str(int(round(v)))
+	return "%.1f" % v
