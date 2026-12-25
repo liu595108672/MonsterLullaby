@@ -62,6 +62,13 @@ var autoplay := false
 var godmode := false
 var recycled := 0   # 本次已远敌回收的只数（[SIM] 里可见回收是否在工作）
 var say_cd := 0.0   # 台词气泡冷却：低血/满跳触发共用，避免刷屏
+# ---- 职业专属机制线的计时器（对应技能点亮后才开始 tick）
+var hs_aegis_t := 10.0
+var hs_stomp_t := 4.0
+var hs_roll_t := 6.0
+var hs_candle_t := 5.0
+var hs_thunder_t := 6.0
+var hs_field_t := 0.0
 var _autoplay_timer := 0.0
 var _log_timer := 0.0
 var _sim_quit_at := 0.0
@@ -105,6 +112,11 @@ func _ready() -> void:
 	# 收藏家之手：开局白送一级
 	if GameData.relic_equipped("collector"):
 		call_deferred("_grant_collector")
+	# --skillall=1：点亮本职业全部专属技能（验收/平衡测试用）
+	if OS.get_cmdline_args().has("--skillall=1"):
+		for sd in GameContent.HERO_SKILLS.get(hero_id, []):
+			player.skills[String(sd["id"])] = 1
+		player.recalc()
 
 
 func _grant_collector() -> void:
@@ -223,6 +235,7 @@ func _process(delta: float) -> void:
 		text_timer = 0.0
 		text_budget = 10
 	say_cd = maxf(0.0, say_cd - delta)
+	_update_hero_skills(delta)
 
 	if state != "playing":
 		_update_camera(delta, true)
@@ -632,6 +645,66 @@ func hero_say(text: String, force: bool = false) -> void:
 	var t := FXText.new()
 	fx_root.add_child(t)
 	t.setup(player.position + Vector2(0, -96), text, Color(0.98, 0.95, 0.86), 19, 22.0, 2.4)
+
+
+## 职业专属机制线（计时型）：金身/重踏/翻滚/烛照/雷云/静电场。
+## 各线只在对应技能已点亮时运行；全部复用 nova/neighbors/iframes，零新增系统。
+func _update_hero_skills(delta: float) -> void:
+	# 骑士「金身」：周期性无敌
+	var aegis := player.skill_lv("knight_aegis")
+	if aegis > 0:
+		hs_aegis_t -= delta
+		if hs_aegis_t <= 0.0:
+			hs_aegis_t = 20.0 - 4.0 * float(aegis)
+			player.iframes = maxf(player.iframes, 2.0)
+			spawn_nova(player.position, 0.0, 90.0, 480.0, Color("e3c273"))
+	# 骑士「重踏」：周期性践踏 + 减速
+	var stomp := player.skill_lv("knight_stomp")
+	if stomp > 0:
+		hs_stomp_t -= delta
+		if hs_stomp_t <= 0.0:
+			hs_stomp_t = 8.0
+			var srad := (90.0 + 18.0 * float(stomp)) * player.area_mult
+			spawn_nova(player.position, 10.0 + 6.0 * float(stomp), srad, 520.0, Color("b8554e"))
+			for e in neighbors(player.position, srad + 30.0):
+				if is_instance_valid(e) and not bool(e.get("dead")) and e.position.distance_to(player.position) <= srad + float(e.get("radius")):
+					e.move_mult = minf(e.move_mult, 0.65)
+	# 游侠「翻滚闪避」：周期性位移 + 短无敌
+	var roll := player.skill_lv("ranger_roll")
+	if roll > 0:
+		hs_roll_t -= delta
+		if hs_roll_t <= 0.0:
+			hs_roll_t = 12.0 - 3.0 * float(roll)
+			player.position += player.facing * (140.0 + 30.0 * float(roll))
+			player.iframes = maxf(player.iframes, 0.5)
+			spawn_spark(player.position, Color("9cc4bd"), 1.4)
+	# 修女「烛照」：周期性圣光冲击
+	var candle := player.skill_lv("sister_candle")
+	if candle > 0:
+		hs_candle_t -= delta
+		if hs_candle_t <= 0.0:
+			hs_candle_t = 10.0
+			spawn_nova(player.position, 12.0 + 7.0 * float(candle), (100.0 + 16.0 * float(candle)) * player.area_mult, 540.0, Color("e8d493"))
+	# 妖姬「雷云落雷」：敌群最密处周期性落雷（复用星盘的最密点采样）
+	var bolt := player.skill_lv("dancer_bolt")
+	if bolt > 0:
+		hs_thunder_t -= delta
+		if hs_thunder_t <= 0.0:
+			hs_thunder_t = 12.0
+			var at := star._densest_point(player.position)
+			spawn_nova(at, 14.0 + 8.0 * float(bolt), (110.0 + 18.0 * float(bolt)) * player.area_mult, 560.0, Color("a9b8d8"))
+			spawn_spark(at, Color("c9d6f0"), 2.2)
+	# 妖姬「静电场」：贴身麻痹（伤害 + 减速）
+	var field := player.skill_lv("dancer_field")
+	if field > 0:
+		hs_field_t -= delta
+		if hs_field_t <= 0.0:
+			hs_field_t = 0.5
+			var frad := (70.0 + 10.0 * float(field)) * player.area_mult
+			for e in neighbors(player.position, frad + 30.0):
+				if is_instance_valid(e) and not bool(e.get("dead")) and e.position.distance_to(player.position) <= frad + float(e.get("radius")):
+					damage_enemy(e, 3.0 + 2.0 * float(field), player.position, 20.0)
+					e.move_mult = minf(e.move_mult, 0.7)
 
 
 func spawn_spark(pos: Vector2, color: Color, scale: float = 1.0) -> void:

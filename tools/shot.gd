@@ -100,14 +100,13 @@ func _ready() -> void:
 	elif _mode == "levelup" and inst.has_method("_open_levelup"):
 		inst.autoplay = false
 		inst._open_levelup()
-		# --skill=1：把三张卡换成职业专属技能，专门验收卡面
+		# --skill=1：把三张卡换成职业专属技能（取前三条），专门验收卡面
 		if OS.get_cmdline_args().has("--skill=1"):
-			var sd: Dictionary = GameContent.HERO_SKILLS[inst.hero_id][0]
-			var sd2: Dictionary = GameContent.HERO_SKILLS[inst.hero_id][1]
+			var lines: Array = GameContent.HERO_SKILLS[inst.hero_id]
 			inst.levelup.open([
-				inst._make_card("skill", String(sd["id"])),
-				inst._make_card("skill", String(sd2["id"])),
-				inst._make_card("skill", String(sd["id"])),
+				inst._make_card("skill", String(lines[0]["id"])),
+				inst._make_card("skill", String(lines[1]["id"])),
+				inst._make_card("skill", String(lines[2]["id"])),
 			], 3)
 		await get_tree().create_timer(0.5, true).timeout
 	elif _mode == "beam" and _screen == "game":
