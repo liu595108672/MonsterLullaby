@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        run: |
+          curl -sL -o /tmp/godot.zip \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          sudo mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          godot --version
+
+      - name: Restore export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: export-templates-4.7.2
+
+      - name: Download export templates
+        run: |
+          TPL_DIR="$HOME/.local/share/godot/export_templates"
+          if [ ! -d "$TPL_DIR/4.7.2.stable" ]; then
+            curl -sL -o /tmp/tp.tpz \
+              https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+            unzip -q /tmp/tp.tpz -d /tmp/tp
+            mkdir -p "$TPL_DIR"
+            mv /tmp/tp/templates "$TPL_DIR/4.7.2.stable"
+          fi
+
+      - name: Import assets
+        run: godot --headless --path . --import
+
+      - name: Export Windows
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows" build/windows/MonsterLullaby.exe
+
+      - name: Export Linux
+        run: |
+          mkdir -p build/linux
+          godot --headless --path . --export-release "Linux" build/linux/MonsterLullaby.x86_64
+          chmod +x build/linux/MonsterLullaby.x86_64
+
+      - name: Export macOS (unsigned)
+        run: |
+          mkdir -p build/macos
+          godot --headless --path . --export-release "macOS" build/macos/MonsterLullaby.zip
+
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+
+      - name: Pack artifacts
+        run: |
+          cd build
+          zip -qr "MonsterLullaby_${GITHUB_REF_NAME}_Windows.zip" windows
+          zip -qr "MonsterLullaby_${GITHUB_REF_NAME}_Linux.zip" linux
+          zip -qr "MonsterLullaby_${GITHUB_REF_NAME}_macOS.zip" macos
+          zip -qr "MonsterLullaby_${GITHUB_REF_NAME}_Web.zip" web
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/*.zip
+          generate_release_notes: true

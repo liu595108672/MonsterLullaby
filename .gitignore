@@ -9,3 +9,6 @@ raw_out/
 
 # 本地备份素材：.gdignore 已挡住引擎导入，也不入库
 assets/sprites/backup/
+
+# 导出产物
+build/

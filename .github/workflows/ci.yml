@@ -45,3 +45,11 @@ jobs:
             --autoplay --godmode --speed=4 --simsec=60 2>&1 | tee /tmp/sim.log
           grep -q "\[SIM\]" /tmp/sim.log
           ! grep -q "SCRIPT ERROR" /tmp/sim.log
+
+      - name: Export presets resolve (templates not needed to validate names)
+        run: |
+          mkdir -p /tmp/out
+          for p in Windows Linux macOS Web; do
+            godot --headless --path . --export-release "$p" "/tmp/out/$p.bin" 2>&1 | tee /tmp/exp.log || true
+            ! grep -q "Unknown export preset" /tmp/exp.log
+          done

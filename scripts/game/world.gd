@@ -370,7 +370,7 @@ func _update_camera(delta: float, frozen: bool) -> void:
 			var k := 1.0 - exp(-9.0 * delta)
 			camera.position = camera.position.lerp(target, k)
 	var s := shake
-	if s > 0.0:
+	if s > 0.0 and GameData.shake_on:
 		camera.offset = Vector2(rng.randf_range(-s, s), rng.randf_range(-s, s))
 	else:
 		camera.offset = Vector2.ZERO

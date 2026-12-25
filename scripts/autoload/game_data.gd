@@ -15,6 +15,9 @@ var runs: int = 0
 var wins: int = 0
 var sfx_on: bool = true
 var music_on: bool = true
+var sfx_volume: float = 0.8        # 0.0–1.0，暂停菜单滑条
+var music_volume: float = 0.7
+var shake_on: bool = true          # 屏幕震动开关
 
 var hero_id: String = "knight"
 var map_id: String = "dungeon"
@@ -66,6 +69,9 @@ func load_save() -> void:
 	wins = int(cfg.get_value("save", "wins", 0))
 	sfx_on = bool(cfg.get_value("save", "sfx_on", true))
 	music_on = bool(cfg.get_value("save", "music_on", true))
+	sfx_volume = clampf(float(cfg.get_value("save", "sfx_volume", 0.8)), 0.0, 1.0)
+	music_volume = clampf(float(cfg.get_value("save", "music_volume", 0.7)), 0.0, 1.0)
+	shake_on = bool(cfg.get_value("save", "shake_on", true))
 	if typeof(meta) != TYPE_DICTIONARY:
 		meta = {}
 	if typeof(relics) != TYPE_ARRAY:
@@ -90,6 +96,9 @@ func save_game() -> void:
 	cfg.set_value("save", "wins", wins)
 	cfg.set_value("save", "sfx_on", sfx_on)
 	cfg.set_value("save", "music_on", music_on)
+	cfg.set_value("save", "sfx_volume", sfx_volume)
+	cfg.set_value("save", "music_volume", music_volume)
+	cfg.set_value("save", "shake_on", shake_on)
 	cfg.save(SAVE_PATH)
 
 

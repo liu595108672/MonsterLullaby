@@ -37,12 +37,13 @@ func play(sound: String, vol_db: float = 0.0, pitch: float = 1.0, variance: floa
 	var pl := _pool[_idx]
 	_idx = (_idx + 1) % _pool.size()
 	pl.stream = streams[sound]
-	pl.volume_db = vol_db - 4.0
+	pl.volume_db = vol_db - 4.0 + linear_to_db(clampf(GameData.sfx_volume, 0.001, 1.0))
 	pl.pitch_scale = maxf(0.2, pitch + randf_range(-variance, variance))
 	pl.play()
 
 
 func start_music() -> void:
+	apply_music_volume()
 	if not GameData.music_on or _music.playing:
 		return
 	if not ResourceLoader.exists(_music_path):
@@ -50,6 +51,11 @@ func start_music() -> void:
 	if _music.stream == null:
 		_music.stream = load(_music_path)
 	_music.play()
+
+
+## 音量滑条变化时即时生效（音乐正在放也要能听见变化）
+func apply_music_volume() -> void:
+	_music.volume_db = -17.0 + linear_to_db(clampf(GameData.music_volume, 0.001, 1.0))
 
 
 func stop_music() -> void:

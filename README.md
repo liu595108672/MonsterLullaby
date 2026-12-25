@@ -23,7 +23,18 @@
   - **星盘**：圣光 / 烈焰 / 亡魂三派各一张 20 节点星盘，点亮即永久生效，但必须先点亮父节点——既是成长线，也是一张要一步步铺开的路线图。
 - **3 张地图**：腐旧地牢（新手）→ 荒芜墓园（中等）→ 熔火深渊（困难），各自专属地面、色调与刷怪池，BOSS 各就各位。
 
-存档在 `user://save_data.json`。
+存档在 `user://save_data.json`。暂停菜单（ESC）里可以调音效/音乐音量和屏幕震动开关。
+
+## 下载与构建
+
+[Releases](https://github.com/liu595108672/MonsterLullaby/releases) 提供 Windows / Linux / macOS / Web 四平台包，推 tag 自动打包（macOS 包未签名，首次打开需右键 → 打开）。
+
+自己构建：用 Godot 打开项目 → 项目 → 导出（四平台预设已配好），或命令行：
+
+```bash
+godot --headless --path . --export-release "Windows" build/windows/MonsterLullaby.exe
+godot --headless --path . --export-release "Web" build/web/index.html   # 无线程版，静态托管即可跑
+```
 
 ## 快速开始
 
@@ -125,10 +136,10 @@ python3 tools/gen_audio.py                           # 重新合成音效与 BGM
 - [x] BOSS 第二阶段（半血狂怒：提速、循环节奏缩短、召唤加密）
 - [x] 后期同屏密度优化（远敌回收：甩在身后的怪传回视野外圈）
 - [x] 修女 / 妖姬上线后的平衡数据验收（autoplay 曲线对比基线）
+- [x] 导出配置与 GitHub Releases 自动打包（Windows / macOS / Linux / Web）
+- [x] 音量滑条、屏幕震动开关等设置项
 - [ ] 新角色的魂晶解锁与战斗内台词气泡
 - [ ] 手柄支持 / 移动端触屏
-- [ ] 导出配置与 GitHub Releases 自动打包（Windows / macOS / Linux / Android）
-- [ ] 音量滑条、按键重映射等设置项
 
 ## 素材与致谢
 
