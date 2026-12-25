@@ -54,6 +54,17 @@ jobs:
           grep -q "\[SIM\]" /tmp/sim.log
           ! grep -q "SCRIPT ERROR" /tmp/sim.log
 
+      - name: Ranger dagger smoke (boomerang must actually hit)
+        run: |
+          set -o pipefail
+          godot --headless --path . res://scenes/game.tscn \
+            --autoplay --godmode --hero=ranger --speed=4 --simsec=30 2>&1 | tee /tmp/ranger.log
+          grep -q "\[SIM\]" /tmp/ranger.log
+          ! grep -q "SCRIPT ERROR" /tmp/ranger.log
+          # 游侠起手只有匕首：必须有击杀，否则说明弹道没造成伤害（v0.8 曾因 returning 字段
+          # 同名冲突导致匕首出生即消失、零伤害，仅 grep 报错没抓到）
+          grep -qE "kills=[1-9][0-9]*" /tmp/ranger.log
+
       - name: Export presets resolve (templates not needed to validate names)
         run: |
           mkdir -p /tmp/out

@@ -11,7 +11,8 @@ var pierce := 0
 var life := 2.0
 var homing: Node2D = null
 var homing_strength := 0.0
-var returning := false
+var boomerang := false     # 回旋镖类型：飞满射程后折返（cfg "returning": true）
+var returning := false     # 当前是否处于折返段（由 boomerang 触达 range_limit 置位）
 var range_limit := 0.0
 var travelled := 0.0
 var spin := 0.0
@@ -38,7 +39,8 @@ func setup(cfg: Dictionary, p_player: Player) -> void:
 	life = float(cfg.get("life", 2.0))
 	homing = cfg.get("homing", null)
 	homing_strength = float(cfg.get("homing_strength", 0.0))
-	returning = bool(cfg.get("returning", false))
+	boomerang = bool(cfg.get("returning", false))
+	returning = false
 	range_limit = float(cfg.get("range", 0.0))
 	spin = float(cfg.get("spin", 0.0))
 	trail_color = cfg.get("trail", Color(1, 1, 1, 0.3))
@@ -79,7 +81,9 @@ func _process(delta: float) -> void:
 
 	position += velocity * delta
 	travelled += velocity.length() * delta
-	if range_limit > 0.0 and not returning and travelled >= range_limit:
+	# 回旋镖飞满射程才折返（原先 returning 在生成时就为 true，导致匕首第一帧
+	# 判定 "离玩家 0px < 26" 直接消失——攻击动作有、伤害永远为零）
+	if boomerang and range_limit > 0.0 and not returning and travelled >= range_limit:
 		returning = true
 		hit_ids.clear()
 
@@ -109,8 +113,8 @@ func _check_hits() -> void:
 			world.handle_projectile_hit(on_hit, e, position, damage, depth)
 		world.spawn_spark(position, Color("e8d9a8"), 0.6)
 		# 回旋镖不吃穿透：去程命中再多也必须飞回来（折返时 hit_ids 已清空），
-		# 否则怪一多穿透瞬间耗尽，匕首永远回不来，看起来就像没实装
-		if not returning:
+		# 每段路程每个敌人只判一次；其余弹道按 pierce 消耗
+		if not boomerang:
 			pierce -= 1
 			if pierce < 0:
 				_vanish()
