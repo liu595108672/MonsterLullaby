@@ -30,6 +30,7 @@ const PROFILES := {
 var walk_frames: Array = []
 var atk_frame: Texture2D = null
 var idle_frame: Texture2D = null
+var wind_frame: Texture2D = null   # 可选蓄力帧（key_wind.png，没有则退回走路帧）
 var has_tex := false
 var _key := ""
 
@@ -42,6 +43,8 @@ var clock := 0.0
 var walk_t := 0.0
 var frame_i := 0
 var face_x := 1.0
+var last_face := 1.0
+var turn_squash := 0.0    # 转向压扁：翻面瞬间压横向再弹回
 
 var _prof: Dictionary = {}
 var _hurt_vec := Vector2.ZERO
@@ -51,6 +54,8 @@ var home := Vector2.ZERO   # 落位点：姿态偏移叠在它上面，不会把
 
 func setup(key: String, body_h: float) -> void:
 	_key = key
+	# 相位随机：全员同帧呼吸的"军训感"是僵硬感的一大来源
+	clock = randf_range(0.0, 8.0)
 	var list: Array = []
 	for i in 10:
 		var p := BASE_DIR + key + "_%03d.png" % i
@@ -68,6 +73,9 @@ func setup(key: String, body_h: float) -> void:
 		var pidle := BASE_DIR + key + "_idle.png"
 		if ResourceLoader.exists(pidle):
 			idle_frame = load(pidle)
+		var pwind := BASE_DIR + key + "_wind.png"
+		if ResourceLoader.exists(pwind):
+			wind_frame = load(pwind)
 		_set_tex(list[0], body_h)
 		return
 	# 退回单图
@@ -114,6 +122,11 @@ func tick(delta: float, moving: bool, speed_ratio: float, facing_x: float) -> vo
 		face_x = -1.0
 	elif facing_x > 0.05:
 		face_x = 1.0
+	# 转向压扁：翻面不是瞬切，横向压一下再弹回
+	if face_x != last_face:
+		turn_squash = 1.0
+		last_face = face_x
+	turn_squash = maxf(0.0, turn_squash - 5.0 * delta)
 	flip_h = face_x < 0.0
 	if _frozen or not has_tex:
 		return
@@ -133,25 +146,35 @@ func _tick_move(delta: float, moving: bool, ratio: float) -> void:
 	var rot := 0.0
 	var sx := 1.0
 	var sy := 1.0
+	var xoff := 0.0
+	var ratio_c := clampf(ratio, 0.0, 1.0)
 	if moving:
 		state = "walk"
-		# 4–8 次/秒的换帧 ⇒ 每秒 2–4 个完整步循环，速度越快迈得越密
-		walk_t += delta * (4.0 + 4.0 * clampf(ratio, 0.0, 1.0))
+		# 步频随速度缩放：跑得越快迈得越密
+		walk_t += delta * (3.5 + 5.0 * ratio_c)
 		frame_i = int(floor(walk_t))
 		var ph := walk_t * PI
-		bob = -absf(sin(ph)) * (2.4 + 1.4 * ratio)      # 两次落地，中间抬升
+		bob = -absf(sin(ph)) * (2.6 + 1.6 * ratio_c)     # 两次落地，中间抬升
+		xoff = sin(ph) * (1.6 + 1.2 * ratio_c)           # 每步左右晃肩
 		rot = sin(ph * 2.0) * deg_to_rad(2.0)            # 左右轻微摆动
-		sx = 1.0 + 0.022 * sin(ph * 2.0)
-		sy = 1.0 - 0.022 * sin(ph * 2.0)
+		rot += face_x * deg_to_rad(2.0 + 6.0 * ratio_c)  # 朝移动方向前倾，有"冲劲"
+		xoff += face_x * ratio_c * 2.0
+		sx = 1.0 + 0.028 * sin(ph * 2.0)
+		sy = 1.0 - 0.028 * sin(ph * 2.0)
 	else:
 		state = "idle"
 		frame_i = 0
-		bob = sin(clock * 2.0) * 1.6
-		sy = 1.0 + 0.014 * sin(clock * 2.0)              # 呼吸
-		sx = 1.0 - 0.010 * sin(clock * 2.0)
-		rot = sin(clock * 1.2) * deg_to_rad(0.7)
+		# 待机：呼吸 + 缓慢重心转移（相位随机，不再全员同步）
+		bob = sin(clock * 2.2) * 1.8
+		xoff = sin(clock * 0.7) * 2.0
+		sy = 1.0 + 0.02 * sin(clock * 2.2)
+		sx = 1.0 - 0.014 * sin(clock * 2.2)
+		rot = sin(clock * 1.1) * deg_to_rad(1.1)
+	# 转向压扁叠乘到走/待机姿态上
+	sx *= 1.0 - 0.32 * turn_squash
+	sy *= 1.0 + 0.10 * turn_squash
 	_set_frame()
-	_apply(Vector2(0, bob), rot, sx, sy)
+	_apply(Vector2(xoff, bob), rot, sx, sy)
 
 
 func _tick_attack(delta: float) -> void:
@@ -165,14 +188,18 @@ func _tick_attack(delta: float) -> void:
 	var hr := deg_to_rad(float(_prof.get("hit_rot", 8.0)))
 	if state_t < w:
 		var k := state_t / maxf(w, 0.001)
-		_set_frame(0)
-		_apply(Vector2(-back * k * face_x, 0), -br * k, 1.0 + 0.05 * k, 1.0 - 0.06 * k)
+		_set_frame(-2)
+		# 蓄力：后坐 + 压扁（ anticipation 越足，出手越有分量）
+		_apply(Vector2(-back * k * face_x, 0), -br * k * 1.2, 1.0 + 0.06 * k, 1.0 - 0.08 * k)
 		return
 	if state_t < w + s:
 		var k := (state_t - w) / maxf(s, 0.001)
 		var e := _out(k)
 		_set_frame(-1)  # -1 = 攻击定格帧
-		_apply(Vector2(lerpf(-back, lunge, e) * face_x, -1.0 * e), lerpf(-br, hr, e), 1.0 - 0.04 * e, 1.0 + 0.05 * e)
+		# 出手：过冲位移 + 小跳步 + 拉伸，打出去有"重量"
+		_apply(
+			Vector2((lerpf(-back, lunge, e) + 3.0 * sin(k * PI)) * face_x, -2.5 * e),
+			lerpf(-br, hr, e), 1.0 - 0.03 * e, 1.0 + 0.09 * e)
 		return
 	var k2 := clampf((state_t - w - s) / maxf(r, 0.001), 0.0, 1.0)
 	var e2 := _out(k2)
@@ -212,10 +239,11 @@ func _set_frame(idx: int = 0) -> void:
 	if walk_frames.is_empty():
 		return
 	if idx == -1:
-		if atk_frame != null:
-			texture = atk_frame
-		else:
-			texture = walk_frames[0]
+		texture = atk_frame if atk_frame != null else walk_frames[0]
+		return
+	if idx == -2:
+		# 蓄力帧：没画 wind 帧的角色退回第一帧走路帧
+		texture = wind_frame if wind_frame != null else walk_frames[0]
 		return
 	if idx == 0 and idle_frame != null and state == "idle":
 		texture = idle_frame

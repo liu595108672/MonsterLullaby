@@ -46,6 +46,7 @@ var low_hp := false            # 低血状态（提灯变亮）
 var pose: PoseSprite
 var _placeholder := false
 var _mods: Dictionary = {}
+var _last_step := -1   # 走路换帧计数：脚印扬尘按步频触发
 
 
 func setup(p_world: Node, p_hero_id: String) -> void:
@@ -208,6 +209,11 @@ func _animate(delta: float) -> void:
 	if pose == null:
 		return
 	pose.tick(delta, moving, speed / 220.0, facing.x)
+	# 脚印扬尘：每次迈步在脚下冒一点土，走路就有了"着地感"
+	var fi := pose.current_frame_index()
+	if moving and fi != _last_step and world != null:
+		_last_step = fi
+		world.spawn_spark(position + Vector2(0, 2), Color(0.82, 0.78, 0.68, 0.55), 0.4)
 	if iframes > 0.0:
 		pose.modulate.a = 0.45 + 0.55 * absf(sin(t * 32.0))
 	else:
