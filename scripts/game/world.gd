@@ -57,6 +57,7 @@ var text_budget := 10
 var text_timer := 0.0
 var _base_time_scale := 1.0
 var _stop_until := 0
+var _deferred: Array = []   # 游戏时钟延时事件：暂停/选卡时不流逝（替代 create_timer）
 var autoplay := false
 var godmode := false
 var _autoplay_timer := 0.0
@@ -72,8 +73,8 @@ var gear_tide_n := 0
 var gear_meteor_t := 8.0
 var flame_pools: Array = []
 var holy_pools: Array = []
-var gear_ember_t := 45.0
-var gear_pend_t := 60.0
+var gear_ember_t := 22.5   # 半充能进场：等满周期才首触的话，前期体感等于没带
+var gear_pend_t := 30.0
 var aura_node: FXAura = null
 
 
@@ -233,6 +234,7 @@ func _process(delta: float) -> void:
 	_update_camera(delta, false)
 	_update_background()
 	_update_gear(delta)
+	_tick_deferred()
 
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
@@ -396,8 +398,8 @@ func _pick_enemy_key() -> String:
 	return String(pool.keys()[0])
 
 
-func _spawn_enemy(key: String, pos: Vector2, elite: bool) -> Enemy:
-	if enemies.size() >= MAX_ENEMIES + 20:
+func _spawn_enemy(key: String, pos: Vector2, elite: bool, ignore_cap: bool = false) -> Enemy:
+	if not ignore_cap and enemies.size() >= MAX_ENEMIES + 20:
 		return null
 	var e := Enemy.new()
 	e.setup(self, key, pos, elite, hp_mult, speed_mult, map_data["ambient"])
@@ -410,9 +412,8 @@ func _spawn_boss() -> void:
 	boss_spawned = true
 	var key := String(map_data["boss"])
 	var pos := player.position + Vector2(0, -430.0)
-	boss = _spawn_enemy(key, pos, false)
-	boss.hp *= 1.0
-	boss.max_hp = boss.hp
+	# ignore_cap：BOSS 时刻恰逢满场也必须生成成功——这里原本是唯一的崩溃点
+	boss = _spawn_enemy(key, pos, false, true)
 	shake = 12.0
 	Sfx.play("boss_roar", -3.0, 0.9, 0.02)
 	hud.show_banner("BOSS 来袭", String(boss.data["name"]), 3.2)
@@ -446,10 +447,42 @@ func neighbors(pos: Vector2, r: float) -> Array:
 
 
 func nearest_enemy(pos: Vector2, max_range: float) -> Node2D:
+	return _nearest(pos, max_range, {})
+
+
+func nearest_enemy_excluding(pos: Vector2, max_range: float, exclude: Dictionary) -> Node2D:
+	return _nearest(pos, max_range, exclude)
+
+
+## 近邻查询：范围小走空间哈希格子，范围大到格子数超过敌人数就直接线性扫，两头都不吃亏。
+func _nearest(pos: Vector2, max_range: float, exclude: Dictionary) -> Node2D:
+	var cr := int(ceil(max_range / CELL)) + 1
+	if cr * cr > enemies.size():
+		return _nearest_linear(pos, max_range, exclude)
+	var best: Node2D = null
+	var best_d := max_range * max_range
+	var cx := int(floor(pos.x / CELL))
+	var cy := int(floor(pos.y / CELL))
+	for dx in range(-cr, cr + 1):
+		for dy in range(-cr, cr + 1):
+			var k := Vector2i(cx + dx, cy + dy)
+			if not grid.has(k):
+				continue
+			for e in grid[k]:
+				if not is_instance_valid(e) or bool(e.get("dead")) or exclude.has(e.get_instance_id()):
+					continue
+				var d: float = pos.distance_squared_to(e.position)
+				if d < best_d:
+					best_d = d
+					best = e
+	return best
+
+
+func _nearest_linear(pos: Vector2, max_range: float, exclude: Dictionary) -> Node2D:
 	var best: Node2D = null
 	var best_d := max_range * max_range
 	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or bool(e.get("dead")) or exclude.has(e.get_instance_id()):
 			continue
 		var d: float = pos.distance_squared_to(e.position)
 		if d < best_d:
@@ -461,12 +494,28 @@ func nearest_enemy(pos: Vector2, max_range: float) -> Node2D:
 func nearest_enemies(pos: Vector2, max_range: float, count: int) -> Array:
 	var cand: Array = []
 	var max_d := max_range * max_range
-	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")):
-			continue
-		var d: float = pos.distance_squared_to(e.position)
-		if d <= max_d:
-			cand.append([d, e])
+	var cr := int(ceil(max_range / CELL)) + 1
+	var cx := int(floor(pos.x / CELL))
+	var cy := int(floor(pos.y / CELL))
+	if cr * cr > enemies.size():
+		for e in enemies:
+			if not is_instance_valid(e) or bool(e.get("dead")):
+				continue
+			var d0: float = pos.distance_squared_to(e.position)
+			if d0 <= max_d:
+				cand.append([d0, e])
+	else:
+		for dx in range(-cr, cr + 1):
+			for dy in range(-cr, cr + 1):
+				var k := Vector2i(cx + dx, cy + dy)
+				if not grid.has(k):
+					continue
+				for e in grid[k]:
+					if not is_instance_valid(e) or bool(e.get("dead")):
+						continue
+					var d: float = pos.distance_squared_to(e.position)
+					if d <= max_d:
+						cand.append([d, e])
 	cand.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 	var out: Array = []
 	for i in mini(count, cand.size()):
@@ -479,7 +528,7 @@ func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: floa
 	if not is_instance_valid(e) or bool(e.get("dead")):
 		return
 	var dmg := amount
-	if int(e.get_meta("mark_until", 0)) > Time.get_ticks_msec():
+	if elapsed < float(e.get_meta("mark_until", 0.0)):
 		dmg *= 1.15
 	var crit := false
 	if rng.randf() < player.crit:
@@ -504,6 +553,25 @@ func _tick_hitstop() -> void:
 	if _stop_until > 0 and Time.get_ticks_msec() >= _stop_until:
 		_stop_until = 0
 		Engine.time_scale = _base_time_scale
+
+
+# ------------------------------------------------ 游戏时钟延时事件
+## SceneTreeTimer 踩的是真实时钟：升级暂停时照走（回调因 state 检查被整段丢掉）、
+## hitstop 期间被 time_scale 拖慢。统一走 elapsed，暂停自然冻结。
+func defer_game(seconds: float, fn: Callable) -> void:
+	_deferred.append({"t": elapsed + seconds, "fn": fn})
+
+
+func _tick_deferred() -> void:
+	if _deferred.is_empty():
+		return
+	var still: Array = []
+	for d in _deferred:
+		if elapsed >= float(d["t"]):
+			(d["fn"] as Callable).call()
+		else:
+			still.append(d)
+	_deferred = still
 
 
 func spawn_damage_text(pos: Vector2, amount: float, crit: bool) -> void:
@@ -570,18 +638,7 @@ func spawn_chain(from_pos: Vector2, damage: float, chains: int, chain_range: flo
 		points.append(current.position)
 		damage_enemy(current, damage * (1.0 + ramp * float(i)), anchor, 30.0)
 		anchor = current.position
-		var next: Node2D = null
-		var best_d := chain_range * chain_range
-		for e in enemies:
-			if not is_instance_valid(e) or bool(e.get("dead")):
-				continue
-			if visited.has(e.get_instance_id()):
-				continue
-			var d: float = anchor.distance_squared_to(e.position)
-			if d < best_d:
-				best_d = d
-				next = e
-		current = next
+		current = nearest_enemy_excluding(anchor, chain_range, visited)
 	var fx := FXChain.new()
 	fx_root.add_child(fx)
 	var tint := Color("b7c6e6")
@@ -671,8 +728,9 @@ func _u(nid: String) -> bool:
 
 
 func _stamp(e: Node2D, ms: int) -> void:
+	# 挂在 elapsed（游戏时钟）上：升级/暂停期间印记不流逝
 	if is_instance_valid(e):
-		e.set_meta("mark_until", Time.get_ticks_msec() + ms)
+		e.set_meta("mark_until", elapsed + float(ms) / 1000.0)
 
 
 func _update_gear(delta: float) -> void:
@@ -828,10 +886,7 @@ func _live_pools(list: Array) -> Array:
 
 
 func _doom_after(center: Vector2, rad: float, dmg: float) -> void:
-	var t := get_tree().create_timer(0.35, true)
-	t.timeout.connect(func():
-		if state != "playing":
-			return
+	defer_game(0.35, func():
 		spawn_nova(center, dmg * 0.6, rad * 0.9, 620.0, Color("f0d79a"))
 		shake = maxf(shake, 2.5)
 	)
@@ -916,11 +971,9 @@ func _flame_ring(i: int) -> void:
 	if i <= 0:
 		spawn_nova(player.position, 22.0 * player.damage_mult, 175.0 * player.area_mult, 660.0, Color("e0864a"))
 		return
-	var t := get_tree().create_timer(0.18 * float(i), true)
-	t.timeout.connect(func():
-		if state != "playing" or player == null or not is_instance_valid(player):
-			return
-		spawn_nova(player.position, 22.0 * player.damage_mult, 175.0 * player.area_mult, 660.0, Color("e0864a"))
+	defer_game(0.18 * float(i), func():
+		if player != null and is_instance_valid(player):
+			spawn_nova(player.position, 22.0 * player.damage_mult, 175.0 * player.area_mult, 660.0, Color("e0864a"))
 	)
 
 

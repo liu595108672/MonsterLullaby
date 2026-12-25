@@ -90,11 +90,13 @@ func _fire_bolt() -> bool:
 	var targets: Array = world.nearest_enemies(player.position, 900.0, count)
 	if targets.is_empty():
 		return false
+	var extra_total := count - targets.size()
 	for i in count:
 		var tgt: Node2D = targets[i % targets.size()]
 		var dir: Vector2 = (tgt.position - player.position).normalized()
-		if i >= targets.size():
-			dir = dir.rotated(deg_to_rad(-7.0 * i))
+		# 超出目标数的弹在对称扇区里散开，不再全部歪向同一侧
+		if i >= targets.size() and extra_total > 0:
+			dir = dir.rotated(deg_to_rad(7.0) * (float(i - targets.size()) - float(extra_total - 1) * 0.5))
 		world.spawn_projectile({
 			"pos": player.position,
 			"dir": dir,

@@ -6,3 +6,6 @@ raw_out/
 
 # 系统文件
 .DS_Store
+
+# 本地备份素材：.gdignore 已挡住引擎导入，也不入库
+assets/sprites/backup/
