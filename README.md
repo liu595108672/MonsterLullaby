@@ -109,6 +109,12 @@ Godot --path . res://tools/shot.tscn --screen=game --mode=boss --wait=12
 
 常用参数：`--grant=1` 内存里全解锁（不写存档）、`--gold=数量`、`--tab=meta|relic|tree`、`--treepath=holy|flame|soul`、`--hero=xx --map=xx`、`--out=文件名`、`--after=秒`、`--timescale=2` 加速时间、`--autoplay` 自动选卡打怪。
 
+**骨骼纸偶验收条**（原画 / 静止 / 待机 / 走路四相位 / 蓄力 / 出手 / 受击，外加切块覆盖诊断）：
+
+```bash
+Godot --path . res://tools/rig_bench.tscn            # 输出 shots/rig_bench_<key>.png 与 rig_cover_<key>.png
+```
+
 **资源重建**：
 
 ```bash
@@ -128,6 +134,7 @@ python3 tools/gen_audio.py                           # 重新合成音效与 BGM
 - **加成统一入口**：`GameData.meta_bonus()` 把圣坛等级 + 携带遗物 + 已点亮节点按 key 相加，`Player.recalc()` 一次性换算。
 - **难度曲线**在 `world.gd` 的 `_update_difficulty()`：血量、速度、刷怪间隔都随分钟推进，同屏上限 260。
 - **纸片人动画**：`pose_sprite.gd` 序列帧管手脚摆放（2 帧走路 + 待机 + 出手，预留 `_wind` 蓄力帧），程序化管"灵动"的部分：步频随实际速度缩放、迈步晃肩、朝移动方向前倾、转向先压扁再翻面、随机相位呼吸待机、出手蓄力下压与过冲跳步、受击挤压回弹、死亡倒地——只改 transform 不加节点。
+- **骨骼纸偶**：`skeleton_actor.gd`（Skeleton2D + Bone2D + Polygon2D）——把一张待机原画切成若干多边形块（`scripts/data/skeleton_rigs.gd` 里用原图像素坐标写死），每块 100% 权重刚体绑到一根骨头上，程序化驱动骨骼做待机/走路/蓄力出手/受击/死亡。目前用于**铁皮骑士**与**紫电妖姬**；接口与 `PoseSprite` 完全一致，`Player._build_sprite()` 按 sprite key 自动选用。切块自检工具：`rig_bench.tscn`（验收条 + 未覆盖像素诊断 `shots/rig_cover_*.png`）。
 - **远敌回收**：离玩家 980px 以上的怪传回视野外一圈重新进场（`_recycle_far`），被甩在身后的怪不再占同屏上限。
 - **游戏时钟**：印记（`mark_until`）与延时事件（`defer_game`）都挂在 `elapsed` 上——升级暂停期间不流逝，打击停顿也不会拖慢它们。
 - **BOSS 二阶段**：半血自动狂怒（`enemy.gd` `_enter_phase2`）：移速 +25%、冲撞更狠更频、召唤间隔 9s → 5s 且一次 7 只。
@@ -141,6 +148,7 @@ python3 tools/gen_audio.py                           # 重新合成音效与 BGM
 - [x] 导出配置与 GitHub Releases 自动打包（Windows / macOS / Linux / Web）
 - [x] 音量滑条、屏幕震动开关等设置项
 - [x] 新角色的魂晶解锁与战斗内台词气泡
+- [x] 铁皮骑士 / 紫电妖姬 的 Skeleton2D + Polygon2D 骨骼纸偶（切块数据 + 程序化骨骼动画）
 - [ ] 手柄支持 / 移动端触屏
 
 ## 素材与致谢

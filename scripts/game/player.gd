@@ -43,7 +43,7 @@ var orbit_speed_bonus := 0.0   # 修女「灯火不灭」：低血时光盾加�
 var chain_ramp := 0.0          # 妖姬「雷音递进」：闪电每多跳一个目标的伤害增幅
 var low_hp := false            # 低血状态（提灯变亮）
 
-var pose: PoseSprite
+var pose = null                 # PoseSprite 或 SkeletonActor（骑士/舞姬用骨骼纸偶）
 var _placeholder := false
 var _mods: Dictionary = {}
 var _last_step := -1   # 走路换帧计数：脚印扬尘按步频触发
@@ -63,9 +63,16 @@ func setup(p_world: Node, p_hero_id: String) -> void:
 
 
 func _build_sprite() -> void:
-	pose = PoseSprite.new()
-	add_child(pose)
-	pose.setup(String(hero["sprite"]), SPRITE_HEIGHT)
+	var skey := String(hero["sprite"])
+	# 有骨骼切块数据的角色用 Skeleton2D + Polygon2D 纸偶，其余仍走 PoseSprite
+	if SkeletonActor.has_rig(skey):
+		pose = SkeletonActor.new()
+		add_child(pose)
+		pose.setup(skey, SPRITE_HEIGHT)
+	else:
+		pose = PoseSprite.new()
+		add_child(pose)
+		pose.setup(skey, SPRITE_HEIGHT)
 	_placeholder = not pose.has_tex
 
 
@@ -210,7 +217,7 @@ func _animate(delta: float) -> void:
 		return
 	pose.tick(delta, moving, speed / 220.0, facing.x)
 	# 脚印扬尘：每次迈步在脚下冒一点土，走路就有了"着地感"
-	var fi := pose.current_frame_index()
+	var fi: int = pose.current_frame_index()
 	if moving and fi != _last_step and world != null:
 		_last_step = fi
 		world.spawn_spark(position + Vector2(0, 2), Color(0.82, 0.78, 0.68, 0.55), 0.4)
