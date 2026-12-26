@@ -42,6 +42,7 @@ var moving := false
 var orbit_speed_bonus := 0.0   # 修女「灯火不灭」：低血时光盾加速
 var chain_ramp := 0.0          # 妖姬「雷音递进」：闪电每多跳一个目标的伤害增幅
 var low_hp := false            # 低血状态（提灯变亮）
+var rage_t := 0.0              # 狂化剩余时间（主动技能）：攻速减半冷却、伤害 +30%、移速 +15%
 
 var pose = null                 # PoseSprite 或 SkeletonActor（五职业都有骨骼切块，走 SkeletonActor）
 var _placeholder := false
@@ -101,9 +102,11 @@ func recalc(full: bool = false) -> void:
 	if not full:
 		hp = minf(max_hp, hp + maxf(0.0, max_hp - old_max))
 	hp = minf(hp, max_hp)
-	speed = float(hero["speed"]) * (1.0 + float(m.get("speed", 0.0)))
-	damage_mult = float(hero["damage"]) * (1.0 + float(m.get("damage", 0.0)))
-	cd_mult = clampf(1.0 - float(m.get("cd", 0.0)), 0.35, 1.0)
+	# 狂化期间：攻速翻倍、伤害 +30%、移速 +15%（开始 / 结束时都会 recalc 一次）
+	var raging := rage_t > 0.0
+	speed = float(hero["speed"]) * (1.0 + float(m.get("speed", 0.0))) * (1.15 if raging else 1.0)
+	damage_mult = float(hero["damage"]) * (1.0 + float(m.get("damage", 0.0))) * (1.3 if raging else 1.0)
+	cd_mult = clampf((1.0 - float(m.get("cd", 0.0))) * (0.5 if raging else 1.0), 0.20, 1.0)
 	area_mult = 1.0 + float(m.get("area", 0.0))
 	crit = clampf(float(hero["crit"]) + float(m.get("crit", 0.0)), 0.0, 0.95)
 	armor = clampf(float(hero["armor"]) + float(m.get("armor", 0.0)), 0.0, 0.72)
@@ -112,6 +115,16 @@ func recalc(full: bool = false) -> void:
 	gold_mult = 1.0 + float(m.get("gold", 0.0))
 	revives = int(m.get("revive", 0.0))
 	hurt_mult = 1.0 + float(m.get("hurt", 0.0))
+
+
+## 某项加成的合计值（被动 / 专属技能 apply 里同名的 key 相加），命中触发类被动用它取概率与强度
+func mod_bonus(key: String) -> float:
+	return float(_mods.get(key, 0.0))
+
+
+func start_rage(sec: float) -> void:
+	rage_t = maxf(rage_t, sec)
+	recalc()
 
 
 func add_passive(pid: String) -> void:
@@ -157,6 +170,23 @@ func add_weapon(wid: String) -> void:
 	weapon_order.append(wid)
 
 
+## 测试用：把开局武器整套换成 ids，每把等级 lv（orbit 类换完要重建节点）
+func set_loadout(ids: Array, lv: int) -> void:
+	for wid in weapons.keys():
+		var old: Weapon = weapons[wid]
+		if is_instance_valid(old):
+			old.queue_free()
+	weapons.clear()
+	weapon_order.clear()
+	for id in ids:
+		add_weapon(String(id))
+		if lv > 1 and weapons.has(id):
+			var w: Weapon = weapons[id]
+			w.level = mini(lv, GameContent.weapon_level_cap())
+			if String(GameContent.WEAPONS[id]["kind"]) == "orbit":
+				w.rebuild_orbit()
+
+
 func upgrade_weapon(wid: String) -> void:
 	if weapons.has(wid):
 		var w: Weapon = weapons[wid]
@@ -195,6 +225,13 @@ func _physics_process(delta: float) -> void:
 
 	if regen > 0.0:
 		hp = minf(max_hp, hp + regen * delta)
+	if rage_t > 0.0:
+		rage_t -= delta
+		if rage_t <= 0.0:
+			rage_t = 0.0
+			recalc()
+		elif world != null and randf() < delta * 16.0:
+			world.spawn_spark(position + Vector2(randf_range(-16.0, 16.0), randf_range(-74.0, -6.0)), Color("ff8a5a"), 0.5)
 
 	_tick_passive()
 	_animate(delta)

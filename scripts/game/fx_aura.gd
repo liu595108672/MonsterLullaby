@@ -7,6 +7,7 @@ var target: Node2D = null
 var radius := 88.0
 var color := Color("d98055")
 var t := 0.0
+var life := 0.0   # > 0：到期自动消失（临时光环，如狂化）；0 = 跟随目标直到目标消失
 
 
 func setup(p_target: Node2D, p_radius: float, p_color: Color) -> void:
@@ -22,6 +23,11 @@ func set_radius(r: float) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if life > 0.0:
+		life -= delta
+		if life <= 0.0:
+			queue_free()
+			return
 	if target == null or not is_instance_valid(target):
 		queue_free()
 		return

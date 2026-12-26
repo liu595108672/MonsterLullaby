@@ -154,8 +154,8 @@ func _build() -> void:
 
 	# ---------------- 主动技能（选 2，Q / E 释放）
 	var act_box := PanelContainer.new()
-	act_box.position = Vector2(856, 620)
-	act_box.custom_minimum_size = Vector2(396, 62)
+	act_box.position = Vector2(850, 620)
+	act_box.custom_minimum_size = Vector2(412, 62)
 	act_box.add_theme_stylebox_override("panel", UITheme.panel(Color(0.09, 0.08, 0.07, 0.92), 6, Color(0.30, 0.27, 0.22, 0.9), 1))
 	add_child(act_box)
 	var apad := MarginContainer.new()
@@ -170,7 +170,7 @@ func _build() -> void:
 	var atitle := UITheme.label("主动技能 · 选 2（Q / E 释放，次数有限）", 12, Color("c8a24a"))
 	av.add_child(atitle)
 	var arow := HBoxContainer.new()
-	arow.add_theme_constant_override("separation", 4)
+	arow.add_theme_constant_override("separation", 3)
 	av.add_child(arow)
 	for aid in GameContent.ACTIVE_SKILLS.keys():
 		arow.add_child(_active_chip(String(aid)))
@@ -179,7 +179,7 @@ func _build() -> void:
 func _active_chip(aid: String) -> Button:
 	var d: Dictionary = GameContent.ACTIVE_SKILLS[aid]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(58, 30)
+	b.custom_minimum_size = Vector2(45, 30)   # 8 个芯片排一行：8×45 + 7×3 = 381
 	b.focus_mode = Control.FOCUS_NONE
 	b.text = "%s×%d" % [String(d["glyph"]), int(d["charges"])]
 	b.add_theme_font_size_override("font_size", 13)

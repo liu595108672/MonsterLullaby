@@ -25,6 +25,15 @@ const PROFILES := {
 	"chain":      {"windup": 0.07, "strike": 0.05, "recover": 0.13, "back": 5.0, "lunge": 2.0, "back_rot": 4.0, "hit_rot": -6.0},
 	"nova":       {"windup": 0.11, "strike": 0.06, "recover": 0.15, "back": 3.0, "lunge": 4.0, "back_rot": 5.0, "hit_rot": 8.0},
 	"zone":       {"windup": 0.08, "strike": 0.05, "recover": 0.12, "back": 3.0, "lunge": 3.0, "back_rot": 3.0, "hit_rot": 5.0},
+	# v0.11 新武器：旋身 / 甩鞭 / 撒箭 / 环形弹幕 / 举手召雷 / 双臂前指 / 过顶投掷 / 张臂爆发
+	"spin":       {"windup": 0.10, "strike": 0.34, "recover": 0.10, "back": 2.0, "lunge": 0.0, "back_rot": 4.0, "hit_rot": 0.0},
+	"whip":       {"windup": 0.08, "strike": 0.06, "recover": 0.16, "back": 7.0, "lunge": 8.0, "back_rot": 6.0, "hit_rot": 9.0},
+	"fan":        {"windup": 0.10, "strike": 0.05, "recover": 0.15, "back": 4.0, "lunge": 3.0, "back_rot": 3.0, "hit_rot": -3.0},
+	"ring":       {"windup": 0.08, "strike": 0.06, "recover": 0.16, "back": 3.0, "lunge": 3.0, "back_rot": 4.0, "hit_rot": 7.0},
+	"strike":     {"windup": 0.14, "strike": 0.08, "recover": 0.18, "back": 3.0, "lunge": 0.0, "back_rot": 5.0, "hit_rot": -4.0},
+	"beam":       {"windup": 0.10, "strike": 0.07, "recover": 0.20, "back": 5.0, "lunge": 6.0, "back_rot": 4.0, "hit_rot": 8.0},
+	"lob":        {"windup": 0.10, "strike": 0.06, "recover": 0.16, "back": 6.0, "lunge": 6.0, "back_rot": 5.0, "hit_rot": 8.0},
+	"frost":      {"windup": 0.09, "strike": 0.06, "recover": 0.18, "back": 3.0, "lunge": 3.0, "back_rot": 4.0, "hit_rot": 8.0},
 	# 环绕光盾命中时的小反应（短、轻），不是一次真正的出手
 	"orbit":      {"windup": 0.04, "strike": 0.06, "recover": 0.16, "back": 1.0, "lunge": 1.0, "back_rot": 1.0, "hit_rot": 2.0},
 }

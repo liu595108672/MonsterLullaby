@@ -55,6 +55,8 @@ var _end_started := false
 
 var text_budget := 10
 var text_timer := 0.0
+var shard_budget := 16   # 每 0.1 秒最多溅多少次碎屑：群怪里命中数上百，不设预算会刷爆
+var _slash_flip := 1.0   # 刀光挥击方向，左右交替
 var _base_time_scale := 1.0
 var _stop_until := 0
 var _deferred: Array = []   # 游戏时钟延时事件：暂停/选卡时不流逝（替代 create_timer）
@@ -68,6 +70,11 @@ var active_cd := 0.0
 var _slow_t := 0.0        # 时之禁锢：全场减速剩余时间
 var _slow_mult := 1.0
 var _test_actives := false
+var _test_weapons := ""      # --weapons=a,b：开局强制换成这套装备（验收 / 平衡采样用）
+var _test_wlv := 0           # --wlv=N：强制装备的等级（默认 1）
+var _test_passives: Array = []   # --passives=a,b：开局点亮的通用被动（1 级）
+var no_levelup := false      # --nolevelup：经验照收但不弹卡，纯看某套装备的表现
+var _test_stand := false     # --stand：自动打怪时原地不动，让怪围上来（看近身武器用）
 # ---- 职业专属机制线的计时器（对应技能点亮后才开始 tick）
 var hs_aegis_t := 10.0
 var hs_stomp_t := 4.0
@@ -94,6 +101,7 @@ func _ready() -> void:
 	autoplay = OS.get_cmdline_args().has("--autoplay")
 	godmode = OS.get_cmdline_args().has("--godmode")
 	_test_actives = OS.get_cmdline_args().has("--actives")
+	no_levelup = OS.get_cmdline_args().has("--nolevelup")
 	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=480 到点退出
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--hero="):
@@ -105,9 +113,28 @@ func _ready() -> void:
 		elif a.begins_with("--activepick="):
 			# 测试用：临时改本局携带的主动技能（不写存档）
 			GameData.active_picks = Array(a.split("=")[1].split(","))
+		elif a.begins_with("--weapons="):
+			_test_weapons = a.split("=")[1]
+		elif a.begins_with("--wlv="):
+			_test_wlv = int(a.split("=")[1])
+		elif a == "--stand":
+			_test_stand = true
+		elif a.begins_with("--passives="):
+			for x in a.split("=")[1].split(","):
+				_test_passives.append(String(x))
 
 	_build_background()
 	_build_player()
+	if _test_weapons != "":
+		var loadout: Array = []
+		for x in _test_weapons.split(","):
+			if GameContent.WEAPONS.has(x):
+				loadout.append(String(x))
+		player.set_loadout(loadout, maxi(1, _test_wlv))
+	for pid in _test_passives:
+		if GameContent.PASSIVES.has(pid):
+			player.passives[pid] = int(player.passives.get(pid, 0)) + 1
+	player.recalc()
 	star = StarTree.new(self)
 	_init_actives()
 	_build_camera()
@@ -246,6 +273,7 @@ func _process(delta: float) -> void:
 	if text_timer >= 0.1:
 		text_timer = 0.0
 		text_budget = 10
+		shard_budget = 16
 	say_cd = maxf(0.0, say_cd - delta)
 	active_cd = maxf(0.0, active_cd - delta)
 	_update_hero_skills(delta)
@@ -297,6 +325,7 @@ func _physics_process(delta: float) -> void:
 	for e in enemies:
 		if is_instance_valid(e):
 			e.tick(delta)
+			e.tick_status(delta)
 	_separate()
 	_recycle_far()
 	# 时之禁锢：全场减速（每帧压住 move_mult，敌人自己的恢复逻辑追不上来）
@@ -600,7 +629,10 @@ func nearest_enemies(pos: Vector2, max_range: float, count: int) -> Array:
 
 
 # ------------------------------------------------------------------ 伤害
-func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: float = 0.0) -> void:
+## 直接命中的统一入口。proc=false 表示"这不是一次直接命中"（领域跳伤、衍生弹道），不触发被动特效；
+## fx_color 指定命中碎屑的颜色（alpha=0 用默认暖白）。
+func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: float = 0.0, proc: bool = true,
+		fx_color: Color = Color(0, 0, 0, 0)) -> void:
 	if not is_instance_valid(e) or bool(e.get("dead")):
 		return
 	var dmg := amount
@@ -615,9 +647,106 @@ func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: floa
 		dmg *= player.crit_mult
 		crit = true
 	e.take_damage(dmg, from_pos, knock_force, crit)
+	var col := fx_color if fx_color.a > 0.0 else Color("f0dcb0")
+	var h := float(e.get_meta("body_h", 36.0))
 	if crit:
 		shake = maxf(shake, 2.0)
 		_hitstop(70)
+		spawn_crit_burst(e.position + Vector2(0.0, -h * 0.55), col)
+	else:
+		spawn_hit_shards(e.position, from_pos, col)
+	if proc:
+		_roll_procs(e, dmg)
+
+
+## 命中后的被动触发：引燃 / 霜寒 / 噬血 / 回响。都是按概率、每次直接命中各判一次。
+func _roll_procs(e: Node2D, dmg: float) -> void:
+	if player == null or not is_instance_valid(player) or not is_instance_valid(e):
+		return
+	if rng.randf() < 0.07 + player.mod_bonus("ignite") and e.has_method("burn"):
+		e.burn(3.0 + player.mod_bonus("burn"), 3.0)
+	if rng.randf() < 0.10 + player.mod_bonus("chill") and e.has_method("chill"):
+		e.chill(0.15 + player.mod_bonus("chill"), 1.6)
+	if rng.randf() < 0.01 + player.mod_bonus("leech"):
+		player.heal(1.0)
+		spawn_shards(e.position, Color("8fe0a0"), 2, 240.0, 340.0, player.position - e.position, 0.25, 0.0, 0.8)
+	if rng.randf() < 0.04 + player.mod_bonus("echo"):
+		var other: Node2D = nearest_enemy_excluding(e.position, 260.0, {e.get_instance_id(): true})
+		if other != null:
+			spawn_projectile({
+				"pos": e.position, "dir": other.position - e.position, "damage": dmg * 0.6, "pierce": 0,
+				"speed": 660.0, "life": 0.45, "texture": "", "style": "orb", "size": 16.0,
+				"tint": Color("f2e4b4"), "trail": Color("f2e4b4"), "homing": other, "homing_strength": 4.0,
+				"hit_color": Color("f2e4b4"), "procs": false,
+			})
+
+
+## 持续伤害的小飘字（橙色、小一号），与普通伤害共用每帧文字预算
+func spawn_dot_text(pos: Vector2, amount: float) -> void:
+	if text_budget <= 0:
+		return
+	text_budget -= 1
+	var t := FXText.new()
+	fx_root.add_child(t)
+	t.setup(pos, str(int(round(amount))), Color(1.0, 0.64, 0.34), 13, 22.0, 0.7)
+
+
+func spawn_hit_shards(pos: Vector2, from_pos: Vector2, color: Color) -> void:
+	if shard_budget <= 0:
+		return
+	shard_budget -= 1
+	var dir: Vector2 = pos - from_pos
+	if dir.length_squared() < 1.0:
+		dir = Vector2.RIGHT.rotated(randf() * TAU)
+	spawn_shards(pos + Vector2(0.0, -16.0), color, 4, 90.0, 230.0, dir, 1.7, 500.0, 0.85)
+
+
+func spawn_crit_burst(pos: Vector2, color: Color) -> void:
+	var star := FXRing.new()
+	fx_root.add_child(star)
+	star.setup(pos, 16.0, 58.0, 0.22, Color(1.0, 0.88, 0.56))
+	star.star = true
+	spawn_shards(pos, color.lightened(0.35), 8, 200.0, 380.0, Vector2.INF, TAU, 0.0, 1.1)
+
+
+func spawn_shards(pos: Vector2, color: Color, count: int, speed_min: float, speed_max: float, dir: Vector2 = Vector2.INF,
+		spread: float = TAU, gravity: float = 520.0, p_scale: float = 1.0) -> void:
+	var fx := FXShards.new()
+	fx_root.add_child(fx)
+	fx.setup(pos, color, count, speed_min, speed_max, dir, spread, gravity, p_scale)
+
+
+func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Color, width: float = 4.0, squash: float = 1.0,
+		ground: bool = false) -> void:
+	var fx := FXRing.new()
+	fx_root.add_child(fx)
+	fx.setup(pos, r0, r1, duration, color, width, squash)
+	if ground:
+		fx.z_index = -9   # 贴地：压在敌人脚下
+
+
+func spawn_soul(pos: Vector2, color: Color = Color(0.86, 0.90, 0.98), rise: float = 52.0, life: float = 0.8) -> void:
+	var fx := FXSoul.new()
+	fx_root.add_child(fx)
+	fx.setup(pos, color, rise, life)
+
+
+func spawn_levelup_fx() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var fx := FXLevelUp.new()
+	fx_root.add_child(fx)
+	fx.setup(player)
+
+
+## 天降打击（陨星 / 落雷）。zone_stats 非空时落地留一片持续区域。
+func spawn_strike(pos: Vector2, damage: float, radius: float, color: Color, style: String = "meteor",
+		telegraph: float = 0.38, fall: float = 0.24, zone_stats: Dictionary = {}) -> void:
+	var fx := FXStrike.new()
+	fx_root.add_child(fx)
+	fx.setup(self, pos, damage, radius, color, style, telegraph, fall)
+	fx.zone = not zone_stats.is_empty()
+	fx.zone_stats = zone_stats
 
 
 # 打击停顿：命中瞬间把时间几乎冻住几十毫秒，是"打到了"最直接的体感来源。
@@ -743,10 +872,11 @@ func spawn_spark(pos: Vector2, color: Color, scale: float = 1.0) -> void:
 	s.setup(pos, color, scale)
 
 
-func spawn_slash(pos: Vector2, angle: float, radius: float, arc: float, damage: float, knock: float) -> void:
+func spawn_slash(pos: Vector2, angle: float, radius: float, arc: float, damage: float, knock: float, color: Color = Color("f0e2bf")) -> void:
 	var fx := FXSlash.new()
 	fx_root.add_child(fx)
-	fx.setup(pos, angle, radius, arc, Color("f0e2bf"))
+	_slash_flip = -_slash_flip
+	fx.setup(pos, angle, radius, arc, color, _slash_flip)
 	var near: Array = neighbors(pos, radius + 40.0)
 	for e in near:
 		if not is_instance_valid(e) or bool(e.get("dead")):
@@ -757,7 +887,7 @@ func spawn_slash(pos: Vector2, angle: float, radius: float, arc: float, damage: 
 			continue
 		var diff := absf(wrapf(to_e.angle() - angle, -PI, PI))
 		if diff <= arc * 0.5 + 0.18:
-			damage_enemy(e, damage, pos, knock)
+			damage_enemy(e, damage, pos, knock, true, color)
 
 
 func spawn_nova(pos: Vector2, damage: float, radius: float, speed: float, color: Color) -> void:
@@ -789,7 +919,9 @@ func spawn_chain(from_pos: Vector2, damage: float, chains: int, chain_range: flo
 			break
 		visited[current.get_instance_id()] = true
 		points.append(current.position)
-		damage_enemy(current, damage * (1.0 + ramp * float(i)), anchor, 30.0)
+		damage_enemy(current, damage * (1.0 + ramp * float(i)), anchor, 30.0, true, Color("b7c6e6"))
+		# 每个被劈中的目标身上冒一朵电火花
+		spawn_spark(current.position + Vector2(0.0, -14.0), Color("d6e2ff"), 0.8)
 		anchor = current.position
 		jumps += 1
 		current = nearest_enemy_excluding(anchor, chain_range, visited)
@@ -933,13 +1065,53 @@ func _apply_active(sid: String) -> void:
 			spawn_spark(player.position, Color("fff3cc"), 2.4)
 			shake = maxf(shake, 10.0)
 			Sfx.play("explode", -2.0, 0.7, 0.03)
+		"rage":
+			# 狂化：6 秒攻速翻倍、伤害 +30%（player.recalc 里读 rage_t）
+			player.start_rage(6.0)
+			var aura := FXAura.new()
+			fx_root.add_child(aura)
+			aura.setup(player, 76.0, Color("d9604c"))
+			aura.life = 6.0
+			spawn_ring(player.position, 18.0, 160.0, 0.45, Color("d9604c"), 5.0, 0.72)
+			spawn_shards(player.position + Vector2(0.0, -30.0), Color("ff9a70"), 12, 160.0, 400.0, Vector2.INF, TAU, 300.0, 1.1)
+			shake = maxf(shake, 6.0)
+			Sfx.play("boss_roar", -6.0, 1.4, 0.05)
+		"storm":
+			# 雷暴：4 秒里接连劈 8 道，每次都砸在当时身边的怪堆里
+			for i in 8:
+				defer_game(0.12 + 0.46 * float(i), _storm_strike)
+			spawn_ring(player.position, 30.0, 220.0, 0.4, Color("b7c6e6"), 3.0, 0.7)
+			Sfx.play("boss_roar", -9.0, 1.8, 0.05)
+
+
+func _storm_strike() -> void:
+	if state != "playing" or player == null or not is_instance_valid(player):
+		return
+	var cands: Array = nearest_enemies(player.position, 300.0, 6)
+	var at: Vector2 = player.position
+	if cands.is_empty():
+		at = player.position + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(90.0, 240.0)
+	else:
+		var pick: Node2D = cands[rng.randi_range(0, cands.size() - 1)]
+		if is_instance_valid(pick):
+			at = pick.position
+	spawn_strike(at, 34.0 * player.damage_mult, 80.0 * player.area_mult, Color("b7c6e6"), "bolt", 0.10, 0.10)
 
 
 # ------------------------------------------------------------------ 敌人死亡
 func on_enemy_died(e: Enemy) -> void:
 	kills += 1
 	var pos := e.position
-	spawn_spark(pos + Vector2(0, -18), Color(0.85, 0.78, 0.66), 1.0 if not e.is_boss else 3.0)
+	if e.is_boss:
+		spawn_spark(pos + Vector2(0, -18), Color(0.85, 0.78, 0.66), 3.0)
+	else:
+		# 倒地三件套：脚下扬起一圈尘、一缕魂光升起、几片碎屑——比孤零零一朵火花更像"解决了一个"
+		var h := float(e.get_meta("body_h", 36.0))
+		spawn_ring(pos, 6.0, 30.0, 0.30, Color(0.78, 0.72, 0.60), 3.0, 0.5, true)
+		spawn_soul(pos + Vector2(0.0, -h * 0.5), Color(0.86, 0.90, 0.98), h * 0.9 + 22.0, 0.75)
+		if shard_budget > 4:
+			shard_budget -= 1
+			spawn_shards(pos + Vector2(0.0, -h * 0.5), Color(0.85, 0.78, 0.66), 5, 70.0, 200.0, Vector2.INF, TAU, 520.0, 0.8)
 	if e.is_boss:
 		shake = 18.0
 		Sfx.play("explode", -2.0, 0.7, 0.02)
@@ -1032,6 +1204,8 @@ func _on_player_died() -> void:
 # ------------------------------------------------------------------ 经验 / 升级
 func gain_xp(v: float) -> void:
 	xp += v
+	if no_levelup:
+		return
 	while xp >= xp_need:
 		xp -= xp_need
 		level += 1
@@ -1050,6 +1224,7 @@ func _open_levelup() -> void:
 	current_cards = build_cards()
 	Sfx.play("levelup", -4.0, 1.0, 0.02)
 	if autoplay:
+		spawn_levelup_fx()
 		_apply_card(rng.randi_range(0, maxi(0, current_cards.size() - 1)))
 		pending_levels -= 1
 		if pending_levels > 0:
@@ -1075,6 +1250,7 @@ func _on_card_picked(index: int) -> void:
 		levelup.close()
 		get_tree().paused = false
 		state = "playing"
+		spawn_levelup_fx()
 	accept_input = true
 	hud.set_weapons(_weapon_hud())
 	hud.set_passives(player.passive_chips())
@@ -1112,7 +1288,7 @@ func build_cards() -> Array:
 		if lv > 0 and lv < GameContent.weapon_level_cap():
 			pool.append({"type": "weapon_up", "id": wid, "w": 2.3})
 		elif lv == 0 and player.weapon_order.size() < GameContent.WEAPON_SLOTS:
-			pool.append({"type": "weapon_new", "id": wid, "w": 1.95})
+			pool.append({"type": "weapon_new", "id": wid, "w": 1.70})
 	for pid in GameContent.PASSIVES.keys():
 		pid = String(pid)
 		var lvp := int(player.passives.get(pid, 0))
@@ -1174,7 +1350,8 @@ func _make_card(type: String, id: String) -> Dictionary:
 			return {
 				"type": type, "id": id, "glyph": p["glyph"], "color": p["color"],
 				"title": "被动 · %s" % p["name"], "subtitle": "等级 %d → %d" % [lv2, lv2 + 1],
-				"desc": String(p["desc"]), "detail": "上限 %d 级" % int(p["max"]),
+				"desc": String(p["desc"]),
+				"detail": ("%s · 上限 %d 级" % [String(p["detail_per"]), int(p["max"])]) if p.has("detail_per") else ("上限 %d 级" % int(p["max"])),
 			}
 		"skill":
 			var sd: Dictionary = {}
@@ -1204,34 +1381,58 @@ func _make_card(type: String, id: String) -> Dictionary:
 			}
 
 
+## 卡面数值项的显示格式：整数 / 百分比 / 秒 / 普通数值（标签取自武器表的 stat_text）
+const STAT_KIND := {
+	"count": "int", "pierce": "int", "chains": "int", "hits": "int", "falls": "int", "waves": "int",
+	"slow": "pct", "cooldown": "sec", "duration": "sec", "tick": "sec",
+}
+
+
+func _fmt_stat(key: String, v: float) -> String:
+	match String(STAT_KIND.get(key, "num")):
+		"int":
+			return str(int(round(v)))
+		"pct":
+			return "%d%%" % int(round(v * 100.0))
+		"sec":
+			return "%ss" % GameContent.shorten(v)
+		_:
+			return GameContent.shorten(v)
+
+
 func _weapon_detail(id: String, lv: int) -> String:
+	var w: Dictionary = GameContent.WEAPONS[id]
 	var s := GameContent.weapon_stats(id, lv)
+	var labels: Dictionary = w.get("stat_text", {})
 	var parts: Array = []
-	parts.append("伤害 %s" % GameContent.shorten(float(s["damage"])))
-	if s.has("cooldown") and float(s["cooldown"]) > 0.0:
-		parts.append("冷却 %ss" % GameContent.shorten(float(s["cooldown"])))
-	if s.has("count"):
-		parts.append("数量 %d" % int(s["count"]))
-	if s.has("range"):
-		parts.append("范围 %s" % GameContent.shorten(float(s["range"])))
-	if s.has("chains"):
-		parts.append("跳数 %d" % int(s["chains"]))
+	for k in labels.keys():
+		var ks := String(k)
+		if not s.has(ks):
+			continue
+		if ks == "cooldown" and float(s[ks]) <= 0.0:
+			continue
+		parts.append("%s %s" % [String(labels[k]), _fmt_stat(ks, float(s[ks]))])
 	return "｜".join(parts)
 
 
 func _weapon_diff(id: String, from_lv: int, to_lv: int) -> String:
+	var w: Dictionary = GameContent.WEAPONS[id]
 	var a := GameContent.weapon_stats(id, from_lv)
 	var b := GameContent.weapon_stats(id, to_lv)
+	var labels: Dictionary = w.get("stat_text", {})
 	var parts: Array = []
-	if absf(float(a["damage"]) - float(b["damage"])) > 0.4:
-		parts.append("伤害 %s→%s" % [GameContent.shorten(float(a["damage"])), GameContent.shorten(float(b["damage"]))])
-	for k in ["count", "pierce", "chains"]:
-		if a.has(k) and b.has(k) and int(a[k]) != int(b[k]):
-			parts.append("%s %d→%d" % ["数量" if k == "count" else ("穿透" if k == "pierce" else "跳数"), int(a[k]), int(b[k])])
-	if a.has("cooldown") and float(a["cooldown"]) > 0.0 and absf(float(a["cooldown"]) - float(b["cooldown"])) > 0.005:
-		parts.append("冷却 %ss→%ss" % [GameContent.shorten(float(a["cooldown"])), GameContent.shorten(float(b["cooldown"]))])
-	if a.has("range") and absf(float(a["range"]) - float(b["range"])) > 0.4:
-		parts.append("范围 %s→%s" % [GameContent.shorten(float(a["range"])), GameContent.shorten(float(b["range"]))])
+	for k in labels.keys():
+		var ks := String(k)
+		if not a.has(ks) or not b.has(ks):
+			continue
+		var va := float(a[ks])
+		var vb := float(b[ks])
+		# 显示出来一模一样的（冷却只差 0.05 秒之类）就不列了，免得出现"0.9s→0.9s"
+		var sa := _fmt_stat(ks, va)
+		var sb := _fmt_stat(ks, vb)
+		if sa == sb:
+			continue
+		parts.append("%s %s→%s" % [String(labels[k]), sa, sb])
 	if parts.is_empty():
 		parts.append("数值提升")
 	return "｜".join(parts)
@@ -1321,6 +1522,8 @@ func _autoplay_tick(delta: float) -> void:
 
 
 func autopilot_dir() -> Vector2:
+	if _test_stand:
+		return Vector2.ZERO
 	var nearest: Node2D = nearest_enemy(player.position, 6000.0)
 	if nearest == null:
 		return Vector2.ZERO

@@ -2,6 +2,8 @@ class_name Projectile
 extends Node2D
 
 ## 通用弹道：直飞 / 追踪 / 回旋，自带穿透与命中记录。
+## 外形二选一：给 texture 用贴图；给 style 用程序化绘制（arrow 箭矢 / orb 光球）。
+## 自带锥形拖尾（按移动距离采样），命中特效颜色由 hit_color 决定。
 
 var world: Node = null
 var player: Player = null
@@ -22,6 +24,11 @@ var trail_color := Color(1, 1, 1, 0.35)
 var dead := false
 var on_hit := ""
 var depth := 0
+var style := ""                      # 程序化外形："arrow" / "orb"（没有贴图时生效）
+var tint := Color.WHITE
+var hit_color := Color(0, 0, 0, 0)   # 命中特效颜色；alpha=0 表示用默认暖白
+var procs := true                    # 是否触发被动效果（衍生弹道传 false，避免回响套回响）
+var trail_pts: PackedVector2Array = PackedVector2Array()
 
 var sprite: Sprite2D
 
@@ -46,6 +53,10 @@ func setup(cfg: Dictionary, p_player: Player) -> void:
 	trail_color = cfg.get("trail", Color(1, 1, 1, 0.3))
 	on_hit = String(cfg.get("on_hit", ""))
 	depth = int(cfg.get("depth", 0))
+	style = String(cfg.get("style", ""))
+	tint = cfg.get("tint", Color.WHITE)
+	hit_color = cfg.get("hit_color", Color(0, 0, 0, 0))
+	procs = bool(cfg.get("procs", true))
 	radius = float(cfg.get("size", 30.0)) * 0.32
 	z_index = 15
 
@@ -56,8 +67,9 @@ func setup(cfg: Dictionary, p_player: Player) -> void:
 		if sprite.texture != null:
 			var sc := float(cfg.get("size", 30.0)) / maxf(1.0, float(sprite.texture.get_height()))
 			sprite.scale = Vector2(sc, sc)
-	sprite.modulate = cfg.get("tint", Color.WHITE)
+	sprite.modulate = tint
 	add_child(sprite)
+	trail_pts.append(position)
 
 
 func _process(delta: float) -> void:
@@ -81,6 +93,11 @@ func _process(delta: float) -> void:
 
 	position += velocity * delta
 	travelled += velocity.length() * delta
+	# 拖尾按距离采样：每挪动 7 像素记一个点，快慢弹道的尾巴长度一致
+	if trail_pts.is_empty() or position.distance_squared_to(trail_pts[0]) > 49.0:
+		trail_pts.insert(0, position)
+		if trail_pts.size() > 9:
+			trail_pts.resize(9)
 	# 回旋镖飞满射程才折返（原先 returning 在生成时就为 true，导致匕首第一帧
 	# 判定 "离玩家 0px < 26" 直接消失——攻击动作有、伤害永远为零）
 	if boomerang and range_limit > 0.0 and not returning and travelled >= range_limit:
@@ -108,10 +125,9 @@ func _check_hits() -> void:
 		if dist > radius + float(e.get("radius")):
 			continue
 		hit_ids[key] = true
-		world.damage_enemy(e, damage, position, 70.0)
+		world.damage_enemy(e, damage, position, 70.0, procs, hit_color)
 		if on_hit != "" and world.has_method("handle_projectile_hit"):
 			world.handle_projectile_hit(on_hit, e, position, damage, depth)
-		world.spawn_spark(position, Color("e8d9a8"), 0.6)
 		# 回旋镖不吃穿透：去程命中再多也必须飞回来（折返时 hit_ids 已清空），
 		# 每段路程每个敌人只判一次；其余弹道按 pierce 消耗
 		if not boomerang:
@@ -125,12 +141,30 @@ func _vanish() -> void:
 	if dead:
 		return
 	dead = true
-	world.spawn_spark(position, trail_color, 0.5)
+	world.spawn_ring(position, 3.0, 16.0, 0.18, trail_color, 2.0)
 	queue_free()
 
 
 func _draw() -> void:
-	if velocity.length_squared() > 1.0:
-		var back := -velocity.normalized() * 26.0
-		draw_line(Vector2.ZERO, back, Color(trail_color, 0.22), 6.0)
-		draw_line(Vector2.ZERO, back * 0.6, Color(trail_color, 0.12), 11.0)
+	# 锥形拖尾：越靠尾端越细越淡
+	var n := trail_pts.size()
+	for i in n - 1:
+		var f := 1.0 - float(i) / float(maxi(1, n - 1))
+		var a: Vector2 = trail_pts[i] - position
+		var b: Vector2 = trail_pts[i + 1] - position
+		draw_line(a, b, Color(trail_color, 0.16 * f), 11.0 * f + 1.0)
+		draw_line(a, b, Color(trail_color, 0.60 * f), 4.5 * f + 0.5)
+	if style == "" or sprite == null or sprite.texture != null:
+		return
+	var d := velocity.normalized() if velocity.length_squared() > 1.0 else Vector2.RIGHT
+	var nrm := Vector2(-d.y, d.x)
+	if style == "arrow":
+		draw_line(-d * 15.0, d * 9.0, Color(0.80, 0.70, 0.52), 2.2)
+		draw_colored_polygon(PackedVector2Array([d * 18.0, d * 9.0 + nrm * 3.8, d * 9.0 - nrm * 3.8]), Color(0.92, 0.93, 0.95))
+		draw_line(-d * 15.0, -d * 10.0 + nrm * 3.6, Color(tint, 0.95), 2.0)
+		draw_line(-d * 15.0, -d * 10.0 - nrm * 3.6, Color(tint, 0.95), 2.0)
+	elif style == "orb":
+		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.03)
+		draw_circle(Vector2.ZERO, 10.0 * pulse, Color(tint, 0.22))
+		draw_circle(Vector2.ZERO, 5.6, Color(tint, 0.95))
+		draw_circle(Vector2.ZERO, 2.5, Color(1.0, 1.0, 1.0, 0.95))

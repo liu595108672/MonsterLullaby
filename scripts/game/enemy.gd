@@ -28,6 +28,15 @@ var wobble := 0.0
 var _placeholder := false
 var _tint := Color.WHITE
 
+# ---- 状态（由 world.damage_enemy 的被动触发写入；持续伤害不暴击、不击退、不再触发被动）
+var burn_t := 0.0
+var burn_dps := 0.0
+var burn_acc := 0.0
+var burn_tick := 0.0
+var chill_t := 0.0
+var chill_mult := 1.0
+var _status_fx: FXStatus = null
+
 var boss_state := "chase"
 var boss_timer := 3.2
 var dash_dir := Vector2.RIGHT
@@ -68,6 +77,7 @@ func setup(p_world: Node, p_key: String, pos: Vector2, elite: bool, hp_mult: flo
 		h *= 1.42
 	if is_boss:
 		h *= 1.05
+	set_meta("body_h", h)
 	_build_sprite(h)
 	z_index = 10 if not is_boss else 12
 
@@ -78,6 +88,12 @@ func _build_sprite(h: float) -> void:
 	pose.setup(String(data["sprite"]), h)
 	_placeholder = not pose.has_tex
 	pose.modulate = _tint
+	# 状态覆盖层：放在 pose 之后添加，画在纸偶之上
+	_status_fx = FXStatus.new()
+	_status_fx.z_index = 1
+	_status_fx.radius = radius
+	_status_fx.height = h
+	add_child(_status_fx)
 
 
 # ------------------------------------------------------------------ 每帧逻辑
@@ -165,11 +181,74 @@ func _animate(delta: float, dir: Vector2) -> void:
 		tint = Color(1.22, 0.84, 0.80)   # 二阶段常驻怒色
 	elif is_elite:
 		tint = tint * Color(1.16, 0.94, 0.92)
+	# 状态染色：点燃偏暖、冰缓偏冷
+	if burn_t > 0.0:
+		tint = tint * Color(1.30, 0.86, 0.62)
+	if chill_t > 0.0:
+		tint = tint * Color(0.76, 0.92, 1.26)
 	pose.modulate = tint
 	if bool(data.get("ghost", false)):
 		pose.modulate.a = 0.62 + 0.18 * sin(t * 4.0)
 	if _placeholder:
 		queue_redraw()
+
+
+# ------------------------------------------------------------------ 状态
+## 点燃：dur 秒内每秒掉 dps 血。已在燃烧时取更强的那份、时间取更长的
+func burn(dps: float, dur: float) -> void:
+	if dead:
+		return
+	burn_dps = maxf(burn_dps, dps) if burn_t > 0.0 else dps
+	burn_t = maxf(burn_t, dur)
+
+
+## 冰缓：dur 秒内移速压到 mult 倍（BOSS 减速效果减半）
+func chill(mult: float, dur: float) -> void:
+	if dead:
+		return
+	if is_boss:
+		mult = lerpf(1.0, mult, 0.5)
+	chill_mult = minf(chill_mult, mult) if chill_t > 0.0 else mult
+	chill_t = maxf(chill_t, dur)
+
+
+## 每帧由 world 调用：结算持续伤害、压住移速、有状态时重画身上的火苗 / 冰棱
+func tick_status(delta: float) -> void:
+	if dead:
+		return
+	if burn_t > 0.0:
+		burn_t -= delta
+		burn_acc += burn_dps * delta
+		# 不时往上飘一粒余烬（走碎屑预算，一堆怪同时烧也不会刷爆）
+		if randf() < delta * 5.0 and int(world.get("shard_budget")) > 8:
+			world.set("shard_budget", int(world.get("shard_budget")) - 1)
+			world.spawn_spark(position + Vector2(randf_range(-8.0, 8.0), -radius * 1.4), Color("ff9a4a"), 0.4)
+		burn_tick -= delta
+		if burn_tick <= 0.0:
+			burn_tick = 0.5
+			var amt := burn_acc
+			burn_acc = 0.0
+			take_dot(amt)
+	if dead:
+		return
+	if chill_t > 0.0:
+		chill_t -= delta
+		move_mult = minf(move_mult, chill_mult)
+	if _status_fx != null:
+		_status_fx.burn = maxf(0.0, burn_t)
+		_status_fx.chill = maxf(0.0, chill_t)
+
+
+## 持续伤害：不暴击、不击退、不触发被动；飘字小一号、橙色
+func take_dot(amount: float) -> void:
+	if dead or amount <= 0.0:
+		return
+	hp -= amount
+	flash = 0.05
+	if world != null and world.has_method("spawn_dot_text"):
+		world.spawn_dot_text(position + Vector2(randf_range(-6.0, 6.0), -float(data.get("height", 40.0)) * 0.7), amount)
+	if hp <= 0.0:
+		_die()
 
 
 # ------------------------------------------------------------------ 受伤

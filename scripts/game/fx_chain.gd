@@ -1,9 +1,11 @@
 class_name FXChain
 extends Node2D
 
-## 雷霆锁链：预生成折线，短暂闪烁。
+## 雷霆锁链：折线每 0.045 秒重新抖一次（电弧会"跳"），末端渐隐。
 
 var segments: Array = []
+var joints: Array = []     # 折点（相对起点），用来重新生成抖动
+var jitter_t := 0.0
 var t := 0.0
 var life := 0.22
 var color := Color("b7c6e6")
@@ -13,11 +15,16 @@ func setup(start: Vector2, points: Array, p_color: Color) -> void:
 	position = start
 	color = p_color
 	z_index = 26
-	var from := Vector2.ZERO
+	joints.append(Vector2.ZERO)
 	for p in points:
-		var to: Vector2 = p - start
-		segments.append(_jagged(from, to))
-		from = to
+		joints.append(p - start)
+	_rebuild()
+
+
+func _rebuild() -> void:
+	segments.clear()
+	for i in joints.size() - 1:
+		segments.append(_jagged(joints[i], joints[i + 1]))
 
 
 func _jagged(a: Vector2, b: Vector2) -> PackedVector2Array:
@@ -39,6 +46,10 @@ func _process(delta: float) -> void:
 	if t >= life:
 		queue_free()
 		return
+	jitter_t += delta
+	if jitter_t >= 0.045:
+		jitter_t = 0.0
+		_rebuild()
 	queue_redraw()
 
 

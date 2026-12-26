@@ -15,6 +15,7 @@ var _gold := -1
 var _unlock := ""
 var _focus := ""
 var _treepath := ""
+var _cards := ""
 
 
 func _ready() -> void:
@@ -49,6 +50,8 @@ func _ready() -> void:
 			_grant = true
 		elif a.begins_with("--out="):
 			_out = a.split("=")[1]
+		elif a.begins_with("--cards="):
+			_cards = a.split("=")[1]
 		elif a.begins_with("--burst="):
 			_burst = int(a.split("=")[1])
 		elif a.begins_with("--gap="):
@@ -108,6 +111,17 @@ func _ready() -> void:
 				inst._make_card("skill", String(lines[1]["id"])),
 				inst._make_card("skill", String(lines[2]["id"])),
 			], 3)
+		# --cards=a,b,c：把三张卡换成指定的武器 / 被动（验收卡面文案）
+		if _cards != "":
+			var forced: Array = []
+			for x in _cards.split(","):
+				var cid := String(x)
+				if GameContent.WEAPONS.has(cid):
+					forced.append(inst._make_card("weapon_up" if int(inst.player.weapon_level(cid)) > 0 else "weapon_new", cid))
+				elif GameContent.PASSIVES.has(cid):
+					forced.append(inst._make_card("passive", cid))
+			if forced.size() == 3:
+				inst.levelup.open(forced, 3)
 		await get_tree().create_timer(0.5, true).timeout
 	elif _mode == "beam" and _screen == "game":
 		inst.star.holy_t = 0.0

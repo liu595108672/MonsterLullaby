@@ -46,7 +46,7 @@ func _tick() -> void:
 		if not is_instance_valid(e) or bool(e.get("dead")):
 			continue
 		if position.distance_to(e.position) <= radius + float(e.get("radius")):
-			world.damage_enemy(e, damage, position, 0.0)
+			world.damage_enemy(e, damage, position, 0.0, false, color)
 	if randf() < 0.5:
 		world.spawn_spark(position + Vector2(randf_range(-radius, radius), randf_range(-radius, radius) * 0.6), color, 0.4)
 

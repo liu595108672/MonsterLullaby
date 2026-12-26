@@ -32,6 +32,7 @@ var _ratio := 0.0
 var _prof: Dictionary = {}
 var _hurt_vec := Vector2.ZERO
 var _atk_kind := "melee_arc"
+var spin_face := 1.0     # 旋身动作里快速左右翻面用的额外朝向（每帧复位为 1）
 
 
 static func has_rig(key: String) -> bool:
@@ -158,7 +159,7 @@ func tick(delta: float, moving: bool, speed_ratio: float, facing_x: float) -> vo
 		face_x = -1.0
 	elif facing_x > 0.05:
 		face_x = 1.0
-	scale.x = face_x
+	scale.x = face_x * spin_face
 	if _frozen or not has_tex:
 		return
 	_moving = moving
@@ -233,6 +234,7 @@ func reset_pose() -> void:
 # ------------------------------------------------------------------ 姿态原语
 ## 每帧先回到静止位（旋转/位移/缩放/层级/颜色全部复位），再由 SkeletonMotion 叠加当帧姿态
 func _reset_pose() -> void:
+	spin_face = 1.0
 	for n in bones.keys():
 		var b: Bone2D = bones[n]
 		b.rotation = 0.0
@@ -301,6 +303,8 @@ func _apply_pose() -> void:
 		return
 	_reset_pose()
 	SkeletonMotion.pose(self)
+	# 旋身动作会在姿态里改 spin_face，这里立刻生效而不是等到下一帧
+	scale.x = face_x * spin_face
 
 
 func _attack_total() -> float:

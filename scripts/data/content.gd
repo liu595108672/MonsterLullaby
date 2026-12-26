@@ -62,6 +62,8 @@ const HEROES := {
 
 # ---------------------------------------------------------------- 武器
 # kind: melee_arc / projectile / orbit / nova / boomerang / chain / zone
+#       spin 旋风斩 / whip 长鞭 / fan 扇形箭雨 / ring 环形弹幕 / strike 天降 / beam 贯穿射线 / lob 抛物线投掷 / frost 减速新星 / summon 召唤物
+# stat_text：升级卡面显示的数值项（标签 → base/growth 里的 key），顺序即显示顺序
 const WEAPONS := {
 	"sword": {
 		"name": "长剑挥砍", "kind": "melee_arc",
@@ -119,6 +121,81 @@ const WEAPONS := {
 		"growth": {"damage": 3.2, "cooldown": -0.35, "radius": 10.0, "duration": 0.5},
 		"stat_text": {"damage": "每秒伤害", "radius": "范围", "cooldown": "冷却"},
 	},
+	# ---- 近战
+	"whirl": {
+		"name": "旋风斩", "kind": "spin",
+		"glyph": "旋", "color": Color("e6d2a0"), "icon": "",
+		"desc": "原地旋身一圈半，刀光扫过周身所有敌人。",
+		"base": {"damage": 13.0, "cooldown": 2.30, "radius": 92.0, "hits": 2.0, "knock": 110.0},
+		"growth": {"damage": 4.5, "cooldown": -0.16, "radius": 9.0, "hits": 0.5, "knock": 10.0},
+		"stat_text": {"damage": "伤害", "hits": "段数", "radius": "半径", "cooldown": "冷却"},
+	},
+	"thornwhip": {
+		"name": "荆棘长鞭", "kind": "whip",
+		"glyph": "鞭", "color": Color("b9cc86"), "icon": "",
+		"desc": "朝面向方向甩出长鞭，一条线上的敌人全抽飞。",
+		"base": {"damage": 21.0, "cooldown": 1.55, "length": 250.0, "width": 74.0, "knock": 210.0},
+		"growth": {"damage": 7.0, "cooldown": -0.09, "length": 22.0, "width": 6.0, "knock": 20.0},
+		"stat_text": {"damage": "伤害", "length": "长度", "width": "宽度", "cooldown": "冷却"},
+	},
+	# ---- 弹道
+	"arrowfan": {
+		"name": "箭雨", "kind": "fan",
+		"glyph": "箭", "color": Color("cdb98a"), "icon": "",
+		"desc": "朝最近的敌人撒出一把箭，呈扇形钉过去。",
+		"base": {"damage": 10.0, "cooldown": 1.35, "count": 5.0, "pierce": 1.0, "speed": 620.0, "spread": 52.0, "range": 360.0},
+		"growth": {"damage": 3.0, "cooldown": -0.07, "count": 1.0, "pierce": 0.3, "speed": 20.0},
+		"stat_text": {"damage": "伤害", "count": "箭数", "pierce": "穿透", "range": "射程"},
+	},
+	"arcring": {
+		"name": "奥术回环", "kind": "ring",
+		"glyph": "环", "color": Color("b39be0"), "icon": "",
+		"desc": "向四面八方喷出一圈奥术光球，每轮错开半个角度。",
+		"base": {"damage": 11.0, "cooldown": 1.90, "count": 8.0, "pierce": 1.0, "speed": 380.0, "range": 240.0},
+		"growth": {"damage": 3.5, "cooldown": -0.12, "count": 2.0, "pierce": 0.2, "speed": 10.0},
+		"stat_text": {"damage": "伤害", "count": "弹数", "pierce": "穿透", "range": "射程"},
+	},
+	# ---- 法术
+	"meteor": {
+		"name": "陨星术", "kind": "strike",
+		"glyph": "陨", "color": Color("e8935a"), "icon": "",
+		"desc": "在远处的敌人头顶召下陨石，砸出范围伤害——落点有预警，3 级起落地留火。",
+		"base": {"damage": 32.0, "cooldown": 2.80, "falls": 2.0, "radius": 72.0, "range": 430.0},
+		"growth": {"damage": 11.0, "cooldown": -0.22, "falls": 0.5, "radius": 8.0},
+		"stat_text": {"damage": "伤害", "falls": "落石", "radius": "范围", "cooldown": "冷却"},
+	},
+	"lance": {
+		"name": "圣光射线", "kind": "beam",
+		"glyph": "耀", "color": Color("f3dfa8"), "icon": "",
+		"desc": "朝最近的敌人射出一道贯穿光线，一条线上的敌人全吃；3 级起同时射两道。",
+		"base": {"damage": 26.0, "cooldown": 2.40, "length": 460.0, "width": 30.0, "knock": 90.0},
+		"growth": {"damage": 9.0, "cooldown": -0.18, "length": 26.0, "width": 3.0, "knock": 10.0},
+		"stat_text": {"damage": "伤害", "length": "射程", "width": "宽度", "cooldown": "冷却"},
+	},
+	"fireball": {
+		"name": "爆裂火球", "kind": "lob",
+		"glyph": "爆", "color": Color("ef7f4a"), "icon": "",
+		"desc": "把火球抛进怪堆，落地炸开并留下一片火。",
+		"base": {"damage": 30.0, "cooldown": 2.70, "count": 1.0, "radius": 84.0, "range": 320.0, "duration": 1.6},
+		"growth": {"damage": 10.0, "cooldown": -0.24, "count": 0.5, "radius": 9.0, "duration": 0.25},
+		"stat_text": {"damage": "伤害", "count": "数量", "radius": "范围", "duration": "留火", "cooldown": "冷却"},
+	},
+	"frostwave": {
+		"name": "冰霜冲击", "kind": "frost",
+		"glyph": "霜", "color": Color("a8d8ee"), "icon": "",
+		"desc": "以自身为中心荡开一圈寒气，冻慢周围所有敌人。",
+		"base": {"damage": 18.0, "cooldown": 3.40, "radius": 150.0, "slow": 0.45, "duration": 2.5, "speed": 400.0},
+		"growth": {"damage": 6.0, "cooldown": -0.24, "radius": 18.0, "slow": 0.06, "duration": 0.3},
+		"stat_text": {"damage": "伤害", "radius": "范围", "slow": "减速", "duration": "持续", "cooldown": "冷却"},
+	},
+	"willowisp": {
+		"name": "幽魂灯", "kind": "summon",
+		"glyph": "魂", "color": Color("b9a6e0"), "icon": "",
+		"desc": "召来绕身飘荡的幽魂灯，自动朝附近的敌人吐光弹。",
+		"base": {"damage": 9.0, "cooldown": 0.80, "count": 1.0, "range": 300.0, "speed": 440.0},
+		"growth": {"damage": 3.0, "cooldown": -0.06, "count": 0.5, "range": 14.0, "speed": 10.0},
+		"stat_text": {"damage": "伤害", "count": "灯数", "range": "射程", "cooldown": "间隔"},
+	},
 }
 
 # ---------------------------------------------------------------- 被动
@@ -141,6 +218,15 @@ const PASSIVES := {
 		"apply": {"regen": 0.5}},
 	"expanse":{"name": "扩张", "glyph": "扩", "color": Color("c4a0c0"), "max": 5, "desc": "技能范围 +10%",
 		"apply": {"area": 0.10}},
+	# ---- 命中触发（概率与强度写在 world._roll_procs：基础值 + apply × 等级；只有"直接命中"才判定）
+	"ignite":  {"name": "引燃", "glyph": "燃", "color": Color("e0874a"), "max": 3, "desc": "命中有概率点燃敌人，3 秒内持续掉血",
+		"apply": {"ignite": 0.05, "burn": 3.0}, "detail_per": "概率 12%+5%/级 · 每秒 6+3/级"},
+	"frost":   {"name": "霜寒", "glyph": "霜", "color": Color("9fd0e6"), "max": 3, "desc": "命中附带寒气，有概率使敌人减速 1.6 秒",
+		"apply": {"chill": 0.10}, "detail_per": "概率 20%+10%/级 · 减速 25%+10%/级"},
+	"leech":   {"name": "噬血", "glyph": "噬", "color": Color("c05858"), "max": 3, "desc": "命中有概率回复 1 点生命",
+		"apply": {"leech": 0.02}, "detail_per": "概率 3%+2%/级"},
+	"echo":    {"name": "回响", "glyph": "响", "color": Color("e0d2a8"), "max": 3, "desc": "命中有概率朝另一个敌人弹出一枚灵弹（60% 伤害）",
+		"apply": {"echo": 0.04}, "detail_per": "概率 8%+4%/级"},
 }
 
 # ---------------------------------------------------------------- 主动技能（保命）
@@ -159,6 +245,11 @@ const ACTIVE_SKILLS := {
 		"desc": "炸开 360 范围冲击，伤害并大幅击退周围敌人。"},
 	"judgment": {"name": "天罚", "glyph": "罚", "color": Color("f0d79a"), "charges": 1,
 		"desc": "审判 480 范围内所有敌人：高额伤害与击退。"},
+	# ---- 进攻型
+	"rage":   {"name": "狂化", "glyph": "狂", "color": Color("d9604c"), "charges": 1,
+		"desc": "6 秒内攻击速度翻倍、伤害 +30%、移速 +15%——把场子清干净。"},
+	"storm":  {"name": "雷暴", "glyph": "暴", "color": Color("a9b8d8"), "charges": 1,
+		"desc": "4 秒内在身边接连劈下 8 道落雷，每道都砸进怪堆。"},
 }
 
 # ---------------------------------------------------------------- 职业专属局内技能
@@ -563,6 +654,10 @@ static func weapon_stats(id: String, lv: int) -> Dictionary:
 		s["pierce"] = int(floor(float(s["pierce"])))
 	if s.has("chains"):
 		s["chains"] = max(2, int(round(float(s["chains"]))))
+	if s.has("hits"):
+		s["hits"] = max(1, int(round(float(s["hits"]))))
+	if s.has("falls"):
+		s["falls"] = max(1, int(round(float(s["falls"]))))
 	if s.has("cooldown"):
 		s["cooldown"] = max(float(s["cooldown"]), 0.12)
 	return s

@@ -92,6 +92,150 @@ static func _sister(a: SkeletonActor) -> void:
 		_hurt(a, "torso", "head", [["arm_front", 0.14], ["arm_back", 0.20], ["lantern", 0.26]], 0.12, 8.0)
 
 
+# ================================================================== 通用动作族（v0.11 新武器）
+## 新武器种类 → 动作族。五个职业共用一套关键帧（按"前手 / 后手 / 上身 / 头"四个别名写），
+## 由 _bones() 换算成各职业的真实骨骼名；各职业原有的专属 kind 仍走自己的关键帧。
+## 关键帧里的旋转约定同上：负 = 往前 / 往上抬。
+const FAMILY := {
+	"whip": "lash", "fan": "hurl", "lob": "hurl",
+	"strike": "summon", "beam": "aim", "ring": "burst", "frost": "burst",
+}
+const FAM := {
+	## 横抽：手收到身后 → 朝身前水平抡出
+	"lash": {
+		"wind": {"arm_f": [0.70, -4.0, 0.0], "arm_b": [-0.30, 0.0, 0.0], "torso": [-0.16, -6.0, 0.0], "head": [-0.06, 0.0, 0.0]},
+		"hit": {"arm_f": [-1.45, 8.0, -2.0], "arm_b": [0.35, 0.0, 0.0], "torso": [0.20, 12.0, 0.0], "head": [0.05, 0.0, 0.0]},
+	},
+	## 过顶投掷：手举到脑后 → 朝前下方甩
+	"hurl": {
+		"wind": {"arm_f": [1.90, -4.0, -4.0], "arm_b": [0.25, 0.0, 0.0], "torso": [-0.14, -6.0, 2.0], "head": [-0.08, 0.0, 0.0]},
+		"hit": {"arm_f": [-1.25, 10.0, -6.0], "arm_b": [-0.25, 0.0, 0.0], "torso": [0.18, 12.0, -2.0], "head": [0.04, 0.0, 0.0]},
+	},
+	## 举手召雷：双臂张开举向天，头也仰起来
+	"summon": {
+		"wind": {"arm_f": [-2.55, 0.0, -8.0], "arm_b": [2.45, 0.0, -8.0], "torso": [-0.10, 0.0, -3.0], "head": [-0.16, 0.0, 0.0]},
+		"hit": {"arm_f": [-2.85, 2.0, -10.0], "arm_b": [2.75, -2.0, -10.0], "torso": [-0.04, 0.0, -5.0], "head": [-0.20, 0.0, 0.0]},
+	},
+	## 双臂前指：双手收到腰侧 → 一齐朝前推出
+	"aim": {
+		"wind": {"arm_f": [0.45, -4.0, 2.0], "arm_b": [0.55, 0.0, 2.0], "torso": [-0.12, -7.0, 0.0], "head": [0.02, 0.0, 0.0]},
+		"hit": {"arm_f": [-1.50, 10.0, -2.0], "arm_b": [-1.30, 6.0, 2.0], "torso": [0.16, 12.0, 0.0], "head": [-0.02, 0.0, 0.0]},
+	},
+	## 张臂爆发：双臂收拢 → 向两侧水平张开
+	"burst": {
+		"wind": {"arm_f": [0.45, -2.0, 3.0], "arm_b": [-0.45, 0.0, 3.0], "torso": [0.08, 0.0, 5.0], "head": [0.06, 0.0, 0.0]},
+		"hit": {"arm_f": [-1.40, 2.0, -6.0], "arm_b": [1.40, 0.0, -6.0], "torso": [-0.06, 0.0, -6.0], "head": [-0.08, 0.0, 0.0]},
+	},
+}
+
+
+## 别名 → 各职业的真实骨骼名。前手 = 拿武器 / 做主要动作的那只手
+static func _bones(style: String) -> Dictionary:
+	match style:
+		"dancer":
+			return {"arm_f": "arm_r", "arm_b": "arm_l", "torso": "torso", "head": "head", "cloth": ["skirt_l", "skirt_r"]}
+		"mage":
+			return {"arm_f": "arm_front", "arm_b": "arm_back", "torso": "body", "head": "head", "cloth": ["drape", "skirt_l", "skirt_r"]}
+		"ranger":
+			return {"arm_f": "arm_back", "arm_b": "arm_front", "torso": "torso", "head": "head", "cloth": ["cape_l", "cape_r"]}
+		"sister":
+			return {"arm_f": "arm_front", "arm_b": "arm_back", "torso": "torso", "head": "head", "cloth": ["cape_l", "skirt_l", "skirt_r"]}
+		_:
+			return {"arm_f": "arm_front", "arm_b": "arm_back", "torso": "body", "head": "head", "cloth": ["cape_l", "cape_r"]}
+
+
+## 把别名关键帧换算成本职业的骨骼名。骑士的基础层给持剑手加了 KNIGHT_ARM_READY，这里减掉
+static func _mapped(a: SkeletonActor, kf: Dictionary) -> Dictionary:
+	var b := _bones(a.style)
+	var out := {}
+	for phase in ["wind", "hit"]:
+		var src: Dictionary = kf.get(phase, {})
+		var dst := {}
+		for alias in src.keys():
+			var bone := String(b.get(String(alias), ""))
+			if bone == "":
+				continue
+			var v: Array = (src[alias] as Array).duplicate()
+			if a.style == "knight" and bone == "arm_front":
+				v[0] = float(v[0]) - KNIGHT_ARM_READY
+			dst[bone] = v
+		out[phase] = dst
+	return out
+
+
+## 某根骨骼在当前时刻的关键帧旋转值（按三段式插值），给需要据此改层级的动作用
+static func _kf_angle(a: SkeletonActor, kf: Dictionary, bone: String) -> float:
+	var w: float = float(a._prof.get("windup", 0.08))
+	var st: float = float(a._prof.get("strike", 0.06))
+	var av: Array = (kf["wind"] as Dictionary).get(bone, [0.0, 0.0, 0.0])
+	var hv: Array = (kf["hit"] as Dictionary).get(bone, [0.0, 0.0, 0.0])
+	if a.state_t < w:
+		return lerpf(0.0, float(av[0]), a._ease_out(a.state_t / maxf(w, 0.001)))
+	if a.state_t < w + st:
+		return lerpf(float(av[0]), float(hv[0]), a._ease_out((a.state_t - w) / maxf(st, 0.001)))
+	return lerpf(float(hv[0]), 0.0, a._ease_out(_recover_k(a)))
+
+
+## 返回 true = 这个 kind 已由通用动作族处理完，职业自己的攻击函数直接 return
+static func _family(a: SkeletonActor) -> bool:
+	if a._atk_kind == "spin":
+		_spin_pose(a)
+		return true
+	var fam := String(FAMILY.get(a._atk_kind, ""))
+	if fam == "" or not FAM.has(fam):
+		return false
+	var mapped := _mapped(a, FAM[fam])
+	_keyframes(a, mapped)
+	var b := _bones(a.style)
+	var w: float = float(a._prof.get("windup", 0.08))
+	var k3 := _recover_k(a)
+	# 布料的惯性：蓄力时贴向身前，出手后被甩向身后再落回来
+	var back := -0.05 * a._ease_out(a.state_t / maxf(w, 0.001)) if a.state_t < w else 0.18 * (1.0 - k3)
+	for c in b.get("cloth", []):
+		a._rot(String(c), back)
+	# 各职业的小料：法师火焰随手、修女灯笼提亮、游侠空手抡到身前时要抬到躯干前面
+	if a.style == "mage":
+		_flame(a, 1.35 if a.state_t >= w else 0.75)
+	elif a.style == "sister":
+		if a.state_t >= w:
+			a._tint("lantern", Color(1.30, 1.22, 1.00))
+	elif a.style == "ranger":
+		if _kf_angle(a, mapped, "arm_back") < -0.55:
+			a._set_z("arm_back", RANGER_ARM_FRONT_Z)
+		else:
+			a._reset_z("arm_back")
+	return true
+
+
+## 旋身：沉身蓄力半拍 → 双臂平举、布料被离心力甩起，整张纸偶左右快速翻面（侧视角里的"转圈"）
+static func _spin_pose(a: SkeletonActor) -> void:
+	var w: float = float(a._prof.get("windup", 0.10))
+	var st: float = float(a._prof.get("strike", 0.34))
+	var b := _bones(a.style)
+	var torso := String(b["torso"])
+	var arm_f := String(b["arm_f"])
+	var arm_b := String(b["arm_b"])
+	var ready := KNIGHT_ARM_READY if a.style == "knight" else 0.0   # 骑士持剑手的基础偏移
+	if a.state_t < w:
+		var k: float = a._ease_out(a.state_t / maxf(w, 0.001))
+		a._shift(torso, Vector2(0.0, 6.0 * k))
+		a._rot(torso, 0.10 * k)
+		a._rot(arm_f, (0.60 - ready) * k)
+		a._rot(arm_b, -0.50 * k)
+		return
+	var k2: float = clampf((a.state_t - w) / maxf(st, 0.001), 0.0, 1.0)
+	var open := sin(minf(k2 * 3.0, 1.0) * PI * 0.5)          # 前 1/3 把双臂甩开
+	var close := 1.0 - clampf((k2 - 0.82) / 0.18, 0.0, 1.0)  # 最后一段收回
+	a._rot(arm_f, lerpf(0.60 - ready, -1.50 - ready, open) * close)
+	a._rot(arm_b, lerpf(-0.50, 1.60, open) * close)
+	a._shift(torso, Vector2(0.0, lerpf(6.0, -5.0, open) * close))
+	for c in b.get("cloth", []):
+		a._rot(String(c), 0.30 * open * close)
+	# 翻面：双臂甩开之后每 0.095 秒左右互换一次，收臂时停在前一次的朝向
+	if open > 0.6 and close > 0.3:
+		a.spin_face = -1.0 if (int(floor((a.state_t - w) / 0.095)) % 2 == 1) else 1.0
+
+
 # ================================================================== 通用积木
 ## 双段腿走路：大腿前后交替摆；小腿只在自己那条腿的"摆动相"屈膝（脚跟抬起），支撑相基本伸直
 static func _legs(a: SkeletonActor, thigh_l: String, shin_l: String, thigh_r: String, shin_r: String, amp: float, knee: float) -> void:
@@ -227,6 +371,8 @@ static func _knight_walk(a: SkeletonActor) -> void:
 
 
 static func _knight_attack(a: SkeletonActor) -> void:
+	if _family(a):
+		return
 	var w: float = float(a._prof.get("windup", 0.08))
 	var st: float = float(a._prof.get("strike", 0.06))
 	var r: float = float(a._prof.get("recover", 0.14))
@@ -287,6 +433,8 @@ static func _dancer_walk(a: SkeletonActor) -> void:
 
 
 static func _dancer_attack(a: SkeletonActor) -> void:
+	if _family(a):
+		return
 	var w: float = float(a._prof.get("windup", 0.08))
 	var st: float = float(a._prof.get("strike", 0.06))
 	var r: float = float(a._prof.get("recover", 0.14))
@@ -418,6 +566,8 @@ const MAGE_ZONE := {
 
 
 static func _mage_attack(a: SkeletonActor) -> void:
+	if _family(a):   # 火焰随手的明灭已在 _family 里
+		return
 	match a._atk_kind:
 		"nova":
 			_keyframes(a, MAGE_NOVA)
@@ -485,7 +635,23 @@ const RANGER_BASH := {
 const RANGER_ARM_FRONT_Z := 6   # 挥到身前时的绘制层（躯干 3 之上、头 7 之下）
 
 
+## 撒箭（箭雨）：持弓手抬平，空手搭弦后松开
+const RANGER_SHOOT := {
+	"wind": {"torso": [-0.08, -4.0, 0.0], "arm_front": [-1.05, 0.0, -2.0], "bow": [-0.05, 0.0, 0.0], "arm_back": [-0.95, -6.0, 0.0], "cape_l": [-0.03, 0.0, 0.0]},
+	"hit": {"torso": [0.10, 6.0, 0.0], "arm_front": [-1.15, 2.0, -2.0], "bow": [-0.18, 0.0, 0.0], "arm_back": [0.25, 0.0, 2.0], "cape_l": [0.08, 0.0, 0.0]},
+}
+
+
 static func _ranger_attack(a: SkeletonActor) -> void:
+	if a._atk_kind == "fan":
+		_keyframes(a, RANGER_SHOOT)
+		if _kf_angle(a, RANGER_SHOOT, "arm_back") < -0.55:
+			a._set_z("arm_back", RANGER_ARM_FRONT_Z)
+		else:
+			a._reset_z("arm_back")
+		return
+	if _family(a):
+		return
 	if a._atk_kind == "melee_arc":
 		_keyframes(a, RANGER_BASH)
 		return
@@ -554,5 +720,7 @@ const SISTER_FLICK := {
 static func _sister_attack(a: SkeletonActor) -> void:
 	if a._atk_kind == "orbit":
 		_keyframes(a, SISTER_FLICK)
+	elif _family(a):
+		return   # 灯笼提亮已在 _family 里
 	else:
 		_keyframes(a, SISTER_RAISE)
