@@ -4,10 +4,11 @@ extends Node2D
 ## 一局游戏的全部逻辑：地图、刷怪导演、伤害结算、升级、结算。
 
 const CELL := 80.0
-const MAX_ENEMIES := 260
+const MAX_ENEMIES := 150      # 普通敌人同屏上限：到顶后不再刷新普通怪；精英与 BOSS 不受限
 const MAX_PICKUPS := 300
 
 var hero_id := "knight"
+var max_enemies := MAX_ENEMIES   # 普通敌人上限（--cap=N 可临时改，验收用）
 var map_id := "dungeon"
 var map_data: Dictionary = {}
 
@@ -119,6 +120,8 @@ func _ready() -> void:
 			_test_wlv = int(a.split("=")[1])
 		elif a == "--stand":
 			_test_stand = true
+		elif a.begins_with("--cap="):
+			max_enemies = maxi(0, int(a.split("=")[1]))
 		elif a.begins_with("--passives="):
 			for x in a.split("=")[1].split(","):
 				_test_passives.append(String(x))
@@ -417,13 +420,25 @@ func _update_difficulty() -> void:
 	spawn_interval = lerpf(0.72, 0.36, clampf(t / run_time, 0.0, 1.0))
 
 
+## 当前存活的普通敌人数量：精英与 BOSS 不占上限名额（也不受上限限制）
+func _normal_enemy_count() -> int:
+	var n := 0
+	for e in enemies:
+		if not is_instance_valid(e) or bool(e.get("dead")):
+			continue
+		if e.is_elite or e.is_boss:
+			continue
+		n += 1
+	return n
+
+
 func _update_spawner(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = spawn_interval
 		var batch := 2 + int(elapsed / 105.0)
 		for i in batch:
-			if enemies.size() < MAX_ENEMIES:
+			if _normal_enemy_count() < max_enemies:
 				_spawn_random()
 
 	elite_timer -= delta
@@ -475,7 +490,7 @@ func _spawn_elite() -> void:
 	var key := String(map_data["elite"])
 	var ang := rng.randf() * TAU
 	var pos := player.position + Vector2(cos(ang), sin(ang)) * 640.0
-	var e := _spawn_enemy(key, pos, true)
+	var e := _spawn_enemy(key, pos, true, true)   # 精英不设限：普通怪满场也照常出现
 	if e != null:
 		hud.show_banner("精英出现", "它闻到了你的味道", 2.2)
 		hud.toast("精英出现！")
@@ -495,8 +510,9 @@ func _pick_enemy_key() -> String:
 	return String(pool.keys()[0])
 
 
+## ignore_cap=true 的调用（精英、BOSS）不受普通敌人上限约束
 func _spawn_enemy(key: String, pos: Vector2, elite: bool, ignore_cap: bool = false) -> Enemy:
-	if not ignore_cap and enemies.size() >= MAX_ENEMIES + 20:
+	if not ignore_cap and not elite and _normal_enemy_count() >= max_enemies:
 		return null
 	var e := Enemy.new()
 	e.setup(self, key, pos, elite, hp_mult, speed_mult, map_data["ambient"])

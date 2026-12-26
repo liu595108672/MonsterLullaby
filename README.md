@@ -135,7 +135,7 @@ Godot --path . res://tools/fx_bench.tscn --autoplay --godmode --nolevelup --hero
 
 常用参数：`--weapons=a,b` 强制装备（缺省用该职业起手武器）、`--wlv=N` 装备等级、`--passives=ignite,frost` 开局点亮被动、`--stand` 原地不动让怪围上来、`--useactive=storm|rage|...` 开拍瞬间放主动技能、`--lvfx` 放升级特效、`--tag=名字` 自定义输出名。`--carddump` 只打印全部武器的升级卡面文案然后退出。
 
-**模拟测试参数**（`game.tscn`）：`--autoplay --godmode --hero=xx --speed=N --simsec=秒`，另有 `--weapons=a,b --wlv=N --passives=a,b --nolevelup --stand` 强制一套装备跑模拟（验收 / 平衡采样用）。
+**模拟测试参数**（`game.tscn`）：`--autoplay --godmode --hero=xx --speed=N --simsec=秒`，另有 `--weapons=a,b --wlv=N --passives=a,b --nolevelup --stand --cap=N` 强制一套装备 / 临时改普通敌人上限跑模拟（验收 / 平衡采样用）。
 
 **资源重建**：
 
@@ -149,12 +149,12 @@ python3 tools/gen_audio.py                           # 重新合成音效与 BGM
 
 ## 实现要点（想参与开发先看这里）
 
-- **敌人不自治**：`Enemy` 没有 `_physics_process`，由 `GameWorld` 统一 tick；邻近查询走 80px 网格空间哈希，分离推挤同处完成，260 同屏不掉帧。
+- **敌人不自治**：`Enemy` 没有 `_physics_process`，由 `GameWorld` 统一 tick；邻近查询走 80px 网格空间哈希，分离推挤同处完成，普通怪上百同屏不掉帧。
 - **武器只有一个类**：`Weapon` 按 `kind` 分派 `melee_arc / projectile / orbit / nova / boomerang / chain / zone`，加新武器 = 在 `content.gd` 加一条数据 + 需要时补一个 `kind`。
 - **星盘运行时是参数表**：三派各有 `_holy_params() / _flame_params() / _soul_params()` 把节点折算成一组数值，几何函数只读参数——加节点不碰战斗代码。
 - **两套复用机制**：① `damage_enemy()` 检查敌人身上的 `mark_until` 印记，3 秒内受伤 +15%；② `projectile.gd` 支持 `on_hit` 回调，亡魂派节点大多挂在这上面。
 - **加成统一入口**：`GameData.meta_bonus()` 把圣坛等级 + 携带遗物 + 已点亮节点按 key 相加，`Player.recalc()` 一次性换算。
-- **难度曲线**在 `world.gd` 的 `_update_difficulty()`：血量、速度、刷怪间隔都随分钟推进，同屏上限 260。
+- **难度曲线**在 `world.gd` 的 `_update_difficulty()`：血量、速度、刷怪间隔都随分钟推进。**普通敌人同屏上限 `MAX_ENEMIES` = 150**（到顶后不再刷新普通怪；精英与 BOSS 不占名额也不受上限限制，全图只数普通怪）。
 - **纸片人动画**（敌人，以及没有骨骼切块数据的角色兜底）：`pose_sprite.gd` 序列帧管手脚摆放（2 帧走路 + 待机 + 出手，预留 `_wind` 蓄力帧），程序化管"灵动"的部分：步频随实际速度缩放、迈步晃肩、朝移动方向前倾、转向先压扁再翻面、随机相位呼吸待机、出手蓄力下压与过冲跳步、受击挤压回弹、死亡倒地——只改 transform 不加节点。
 - **骨骼纸偶**：`skeleton_actor.gd`（Skeleton2D + Bone2D + Polygon2D，搭骨架 + 姿态原语）+ `skeleton_motion.gd`（五职业各自的待机 / 走路 / 攻击 / 受击姿态）——把一张待机原画切成若干多边形块（`scripts/data/skeleton_rigs.gd`，原图像素坐标），每块 100% 权重刚体绑到一根骨头上，程序化驱动骨骼。**五名英雄全部使用**：骑士挥剑、妖姬蹦跳、法师袍摆 + 托焰施法、游侠双段腿 + 侧抛匕首、修女小碎步 + 举灯（光盾命中时灯笼还会轻提一下）。接口与 `PoseSprite` 完全一致，`Player._build_sprite()` 按 sprite key 自动选用。切块数据骑士 / 妖姬为手写，法师 / 游侠 / 修女由 `tools/rig_regions.gd`（骨骼位置 + 每个部件的粗区域、层级、排除关系）经 `tools/rig_cut.gd` 烘焙：粗区域 ∩ 不透明像素 → 精确多边形 + 垫底块 + 三角化自检。自检工具：`rig_bench.tscn`（验收条 + 未覆盖像素诊断）、`rig_motion.tscn`（逐帧帧条）。
 - **武器全是"数据 + 一个 kind"**：`Weapon` 按 `kind` 分派 16 种开火方式（`melee_arc / projectile / orbit / nova / boomerang / chain / zone / spin / whip / fan / ring / strike / beam / lob / frost / summon`），加新武器 = `content.gd` 加一条 + 需要时补一个 `kind`；卡面的数值项按 `stat_text` 自动生成（`world._fmt_stat` 决定整数 / 百分比 / 秒 / 小数）。
