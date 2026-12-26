@@ -3,10 +3,12 @@ extends Node2D
 ## 骨骼纸偶验收条：原画 vs 静止 vs 待机 vs 走路四相位 vs 蓄力/出手/受击。
 ## 同时做覆盖诊断：原画不透明像素若没被任何切块覆盖，会在 rig_cover_<key>.png 里标成品红。
 ## 用法：Godot --path . res://tools/rig_bench.tscn  [--keys=knight,dancer]
+## 蓄力 / 出手两格用各职业的起手武器动作（见 ATTACK_KIND）；动态效果用 rig_motion.tscn 录。
 
 const CELL_W := 230.0
 const CELL_H := 270.0
 const BODY_H := 190.0
+const ATTACK_KIND := {"knight": "melee_arc", "mage": "projectile", "ranger": "boomerang", "sister": "nova", "dancer": "chain"}
 
 var keys: Array = []
 
@@ -17,9 +19,14 @@ func _ready() -> void:
 			for k in a.split("=")[1].split(","):
 				keys.append(String(k))
 	if keys.is_empty():
-		keys = ["knight", "dancer"]
+		keys = SkeletonRigs.RIGS.keys()
+	# 待机/走路带随机相位，固定种子让每次验收图可比
+	seed(20261226)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 	for k in keys:
+		if not SkeletonRigs.RIGS.has(k):
+			printerr("[RIG] no rig for key: ", k, "（先跑 tools/rig_cut.gd 烘焙）")
+			continue
 		await _render_key(String(k))
 	get_tree().quit()
 
@@ -91,6 +98,8 @@ func _orig(key: String, pos: Vector2) -> void:
 
 
 func _moment(key: String, pos: Vector2, mode: String, phase: float) -> void:
+	var kind := String(ATTACK_KIND.get(key, "melee_arc"))
+	var prof: Dictionary = PoseSprite.PROFILES.get(kind, PoseSprite.PROFILES["melee_arc"])
 	var a := SkeletonActor.new()
 	add_child(a)
 	a.home = pos
@@ -105,11 +114,11 @@ func _moment(key: String, pos: Vector2, mode: String, phase: float) -> void:
 			a.walk_t = phase
 			a.tick(0.0, true, 0.7, 1.0)
 		"windup":
-			a.attack("melee_arc")
-			a.tick(float(PoseSprite.PROFILES["melee_arc"]["windup"]) - 0.005, false, 0.0, 1.0)
+			a.attack(kind)
+			a.tick(float(prof["windup"]) - 0.005, false, 0.0, 1.0)
 		"strike":
-			a.attack("melee_arc")
-			a.tick(float(PoseSprite.PROFILES["melee_arc"]["windup"]) + float(PoseSprite.PROFILES["melee_arc"]["strike"]) * 0.6, false, 0.0, 1.0)
+			a.attack(kind)
+			a.tick(float(prof["windup"]) + float(prof["strike"]) * 0.6, false, 0.0, 1.0)
 		"hurt":
 			a.hurt(Vector2(1, 0))
 			a.tick(0.03, false, 0.0, 1.0)

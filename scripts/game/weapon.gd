@@ -224,6 +224,8 @@ func _tick_orbit(delta: float) -> void:
 				continue
 			orbit_hit_at[key] = orbit_clock
 			world.damage_enemy(e, dmg, wp, 90.0)
+			# 光盾命中：持灯的手轻轻一提（环绕武器没有"出手"时刻，靠命中给出攻击反馈）
+			player.on_orbit_hit()
 			# 修女「圣愈之盾」：光盾命中概率回 1 血
 			var grace := player.skill_lv("sister_grace")
 			if grace > 0 and world.rng.randf() < 0.14 + 0.06 * float(grace):

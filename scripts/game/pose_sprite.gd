@@ -25,6 +25,8 @@ const PROFILES := {
 	"chain":      {"windup": 0.07, "strike": 0.05, "recover": 0.13, "back": 5.0, "lunge": 2.0, "back_rot": 4.0, "hit_rot": -6.0},
 	"nova":       {"windup": 0.11, "strike": 0.06, "recover": 0.15, "back": 3.0, "lunge": 4.0, "back_rot": 5.0, "hit_rot": 8.0},
 	"zone":       {"windup": 0.08, "strike": 0.05, "recover": 0.12, "back": 3.0, "lunge": 3.0, "back_rot": 3.0, "hit_rot": 5.0},
+	# 环绕光盾命中时的小反应（短、轻），不是一次真正的出手
+	"orbit":      {"windup": 0.04, "strike": 0.06, "recover": 0.16, "back": 1.0, "lunge": 1.0, "back_rot": 1.0, "hit_rot": 2.0},
 }
 
 var walk_frames: Array = []

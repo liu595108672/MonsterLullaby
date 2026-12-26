@@ -4,6 +4,8 @@ extends Node2D
 ## 骨骼纸偶（Skeleton2D + Polygon2D）。
 ## 把一张待机原画按部件切成多边形，每块 100% 绑定一根 Bone2D，由程序化骨架动画驱动：
 ## 待机呼吸、走路摆腿、蓄力/出手/收招、受击、倒地。
+## 本类只负责搭骨架、提供姿态原语（_rot / _shift / _scale / _set_z / _tint）与对外接口；
+## 各职业怎么摆姿势全在 skeleton_motion.gd。
 ## 对外接口与 PoseSprite 严格对齐（setup / tick / attack / hurt / death / reset_pose /
 ## current_frame_index / has_tex / state / home / modulate），Player 按 sprite key 自动选用。
 
@@ -13,6 +15,7 @@ var skel: Skeleton2D = null
 var bones: Dictionary = {}        # 骨骼名 -> Bone2D
 var bone_paths: Dictionary = {}   # 骨骼名 -> 从 Skeleton2D 根算起的节点路径
 var rest_pos: Dictionary = {}     # 骨骼名 -> 静止位（父骨骼局部坐标）
+var bone_polys: Dictionary = {}   # 骨骼名 -> [Polygon2D]（换层 / 调色用）
 
 var has_tex := false
 var state := "idle"        # idle / walk / attack / hurt / dead
@@ -33,6 +36,25 @@ var _atk_kind := "melee_arc"
 
 static func has_rig(key: String) -> bool:
 	return SkeletonRigs.RIGS.has(key)
+
+
+## 去掉相距不到 1.5px 的重复点与共线点（三角化器对它们很敏感）
+static func clean_polygon(pg: PackedVector2Array) -> PackedVector2Array:
+	var pts: Array = []
+	for p in pg:
+		if pts.is_empty() or (pts[pts.size() - 1] as Vector2).distance_to(p) >= 1.5:
+			pts.append(p)
+	while pts.size() > 2 and (pts[0] as Vector2).distance_to(pts[pts.size() - 1]) < 1.5:
+		pts.pop_back()
+	var out := PackedVector2Array()
+	var n := pts.size()
+	for i in n:
+		var a: Vector2 = pts[(i - 1 + n) % n]
+		var b: Vector2 = pts[i]
+		var c: Vector2 = pts[(i + 1) % n]
+		if absf((b - a).cross(c - b)) >= 0.5:
+			out.append(b)
+	return out
 
 
 func setup(key: String, body_h: float) -> void:
@@ -81,12 +103,20 @@ func setup(key: String, body_h: float) -> void:
 	for pd in rig["parts"]:
 		var poly := Polygon2D.new()
 		var pts: PackedVector2Array = PackedVector2Array(pd["poly"])
+		if Geometry2D.triangulate_polygon(pts).is_empty():
+			# 三角化失败时 Polygon2D 会静默不画：去掉贴在一起的重复点/共线点再试一次
+			pts = clean_polygon(pts)
+			if Geometry2D.triangulate_polygon(pts).is_empty():
+				push_warning("SkeletonActor %s: part(%s) 无法三角化，将不显示" % [key, String(pd.get("bone", ""))])
 		poly.polygon = pts
 		if pd.has("color"):
 			poly.color = pd["color"]
 		else:
 			poly.texture = tex
-			if pd.has("uv_off"):
+			if pd.has("uv"):
+				# 显式 UV 顶点（凭空补出来的部件，映射到原图一块干净纹理上）
+				poly.uv = PackedVector2Array(pd["uv"])
+			elif pd.has("uv_off"):
 				# 错位 UV：把别处的原画纹理（干净盔甲/披风）采样到垫底块上
 				var off: Vector2 = pd["uv_off"]
 				var uv := PackedVector2Array()
@@ -111,6 +141,12 @@ func setup(key: String, body_h: float) -> void:
 			# add_bone 的路径是相对 Skeleton2D 的完整节点路径（root/body/arm_front）
 			poly.add_bone(NodePath(String(bone_paths[String(pd["bone"])])), w)
 		poly.z_index = int(pd.get("z", 0))
+		poly.set_meta("base_z", poly.z_index)
+		poly.set_meta("base_color", poly.color)
+		var bn := String(pd.get("bone", ""))
+		if not bone_polys.has(bn):
+			bone_polys[bn] = []
+		bone_polys[bn].append(poly)
 	has_tex = true
 	_reset_pose()
 
@@ -143,7 +179,7 @@ func tick(delta: float, moving: bool, speed_ratio: float, facing_x: float) -> vo
 	else:
 		state = "walk" if _moving else "idle"
 	if _moving:
-		walk_t += delta * (3.5 + 5.0 * _ratio)
+		walk_t += delta * SkeletonMotion.step_rate(style, _ratio)
 		frame_i = int(floor(walk_t))
 	else:
 		frame_i = 0
@@ -194,12 +230,19 @@ func reset_pose() -> void:
 	_reset_pose()
 
 
-# ------------------------------------------------------------------ 姿态
+# ------------------------------------------------------------------ 姿态原语
+## 每帧先回到静止位（旋转/位移/缩放/层级/颜色全部复位），再由 SkeletonMotion 叠加当帧姿态
 func _reset_pose() -> void:
 	for n in bones.keys():
 		var b: Bone2D = bones[n]
 		b.rotation = 0.0
 		b.position = rest_pos[n]
+		b.scale = Vector2.ONE
+	for n in bone_polys.keys():
+		for p in bone_polys[n]:
+			var poly := p as Polygon2D
+			poly.z_index = int(poly.get_meta("base_z"))
+			poly.color = poly.get_meta("base_color")
 
 
 func _rot(bname: String, ang: float) -> void:
@@ -214,27 +257,50 @@ func _shift(bname: String, off: Vector2) -> void:
 		b.position += off
 
 
+## 骨骼缩放（以骨骼枢轴为中心）：火焰明灭、灯笼涨缩这类"呼吸"用它，别去动 Polygon2D
+func _scale(bname: String, s: Vector2) -> void:
+	var b: Bone2D = bones.get(bname, null)
+	if b != null:
+		b.scale = s
+
+
+## 在当前缩放上再乘（先摆大姿势，再叠明灭）
+func _scale_mul(bname: String, s: Vector2) -> void:
+	var b: Bone2D = bones.get(bname, null)
+	if b != null:
+		b.scale *= s
+
+
+## 整根骨骼上的部件换绘制层（掷匕时手臂要挥到躯干前面，就得临时抬到躯干之上）
+func _set_z(bname: String, z: int) -> void:
+	if not bone_polys.has(bname):
+		return
+	for p in bone_polys[bname]:
+		(p as Polygon2D).z_index = z
+
+
+func _reset_z(bname: String) -> void:
+	if not bone_polys.has(bname):
+		return
+	for p in bone_polys[bname]:
+		var poly := p as Polygon2D
+		poly.z_index = int(poly.get_meta("base_z"))
+
+
+## 整根骨骼上的部件叠色（乘法）：灯笼一亮、火焰一炸
+func _tint(bname: String, c: Color) -> void:
+	if not bone_polys.has(bname):
+		return
+	for p in bone_polys[bname]:
+		var poly := p as Polygon2D
+		poly.color = (poly.get_meta("base_color") as Color) * c
+
+
 func _apply_pose() -> void:
 	if not has_tex:
 		return
 	_reset_pose()
-	if _moving:
-		if style == "dancer":
-			_dancer_walk(_ratio)
-		else:
-			_knight_walk(_ratio)
-	else:
-		if style == "dancer":
-			_dancer_idle()
-		else:
-			_knight_idle()
-	if state == "attack":
-		if style == "dancer":
-			_dancer_attack()
-		else:
-			_knight_attack()
-	elif state == "hurt":
-		_hurt_pose()
+	SkeletonMotion.pose(self)
 
 
 func _attack_total() -> float:
@@ -244,155 +310,3 @@ func _attack_total() -> float:
 func _ease_out(t: float) -> float:
 	var x := clampf(t, 0.0, 1.0)
 	return 1.0 - pow(1.0 - x, 3.0)
-
-
-# ---------------- 铁皮骑士：重甲、沉重、大开大合
-## 持剑备战姿：手臂前举、剑斜指前方（原画垂剑在腰侧，在游戏尺寸下像插在腰间）
-const KNIGHT_ARM_READY := -0.40
-
-
-func _knight_idle() -> void:
-	var t := clock
-	_shift("body", Vector2(0.0, sin(t * 2.2) * 5.0))
-	_rot("body", sin(t * 1.1) * 0.02)
-	_rot("head", sin(t * 1.3 + 0.6) * 0.03 - 0.02)
-	_rot("arm_front", KNIGHT_ARM_READY + sin(t * 2.2 + 0.8) * 0.035)
-	_rot("arm_back", sin(t * 2.2) * 0.04)
-	_rot("cape_l", sin(t * 1.4 + 0.3) * 0.06 + 0.02)
-	_rot("cape_r", sin(t * 1.4 + 1.2) * 0.06)
-
-
-func _knight_walk(r: float) -> void:
-	var p := walk_t * PI
-	var sw: float = 0.34 + 0.08 * r
-	_rot("leg_front", sin(p) * sw)
-	_rot("leg_back", -sin(p) * sw)
-	_rot("body", 0.05 + 0.03 * r + sin(p * 2.0) * 0.015)
-	_shift("body", Vector2(sin(p) * 5.0, -absf(sin(p)) * (9.0 + 5.0 * r)))
-	_rot("head", -0.04 - sin(p * 2.0) * 0.02)
-	_rot("arm_front", KNIGHT_ARM_READY - sin(p) * 0.08)
-	_rot("arm_back", sin(p) * 0.30)
-	_rot("cape_l", sin(p * 2.0 + 0.5) * 0.07 + 0.05)
-	_rot("cape_r", sin(p * 2.0 + 1.3) * 0.07 + 0.06)
-
-
-func _knight_attack() -> void:
-	var w: float = float(_prof.get("windup", 0.08))
-	var st: float = float(_prof.get("strike", 0.06))
-	var r: float = float(_prof.get("recover", 0.14))
-	var t := state_t
-	var arm_peak := 1.15      # 举剑后仰
-	var arm_hit := -1.30      # 前斩
-	var body_back := -0.075
-	var body_hit := 0.16
-	var lunge := 12.0
-	# 基础层已经加了 KNIGHT_ARM_READY（持剑姿），这里都是相对它的增量
-	if t < w:
-		var k: float = _ease_out(t / maxf(w, 0.001))
-		_rot("arm_front", lerpf(KNIGHT_ARM_READY, arm_peak, k) - KNIGHT_ARM_READY)
-		_rot("body", body_back * k)
-		_rot("head", -0.05 * k)
-		_shift("body", Vector2(-5.0 * k, -2.0 * k))
-	elif t < w + st:
-		var k2: float = (t - w) / maxf(st, 0.001)
-		var e: float = _ease_out(k2)
-		_rot("arm_front", lerpf(arm_peak, arm_hit, e) - KNIGHT_ARM_READY)
-		_rot("body", lerpf(body_back, body_hit, e))
-		_rot("head", lerpf(-0.05, 0.03, e))
-		_shift("body", Vector2(lerpf(-5.0, lunge, e), -3.0 * sin(k2 * PI)))
-	else:
-		var k3: float = clampf((t - w - st) / maxf(r, 0.001), 0.0, 1.0)
-		var e3: float = _ease_out(k3)
-		_rot("arm_front", lerpf(arm_hit, KNIGHT_ARM_READY, e3) - KNIGHT_ARM_READY)
-		_rot("body", lerpf(body_hit, 0.0, e3))
-		_rot("head", lerpf(0.03, 0.0, e3))
-		_shift("body", Vector2(lerpf(lunge, 0.0, e3), 0.0))
-
-
-# ---------------- 紫电妖姬：轻盈、飘、裙摆滞后
-func _dancer_idle() -> void:
-	var t := clock
-	var sway: float = sin(t * 1.5)
-	_shift("torso", Vector2(sway * 6.0, sin(t * 2.1) * 3.0))
-	_rot("torso", sway * 0.035)
-	_rot("head", sin(t * 1.3 + 0.9) * 0.05)
-	_rot("arm_l", sin(t * 1.5 + 1.0) * 0.07 - 0.02)
-	_rot("arm_r", sin(t * 1.5 + 2.2) * 0.06)
-	_rot("skirt_l", sin(t * 1.4 + 0.3) * 0.06)
-	_rot("skirt_r", sin(t * 1.4 + 1.5) * 0.06)
-	_rot("leg", sin(t * 1.8) * 0.015)
-
-
-func _dancer_walk(r: float) -> void:
-	var p := walk_t * PI
-	var sway: float = sin(p)
-	_shift("torso", Vector2(sway * 8.0, -absf(sin(p)) * (5.0 + 3.5 * r)))
-	_rot("torso", sway * 0.05 + 0.03)
-	_rot("head", -sway * 0.04)
-	_rot("leg", sin(p) * 0.30)
-	_rot("arm_l", sin(p + 0.8) * 0.14)
-	_rot("arm_r", -sin(p) * 0.16)
-	_rot("skirt_l", sin(p - 0.5) * 0.22 + 0.05)
-	_rot("skirt_r", sin(p - 1.1) * 0.22 + 0.05)
-
-
-func _dancer_attack() -> void:
-	var w: float = float(_prof.get("windup", 0.08))
-	var st: float = float(_prof.get("strike", 0.06))
-	var r: float = float(_prof.get("recover", 0.14))
-	var t := state_t
-	if t < w:
-		var k: float = _ease_out(t / maxf(w, 0.001))
-		_rot("torso", -0.13 * k)
-		_rot("arm_l", 0.30 * k)
-		_rot("arm_r", -0.25 * k)
-		_rot("head", 0.08 * k)
-		_rot("skirt_l", -0.07 * k)
-		_rot("skirt_r", -0.05 * k)
-		_shift("torso", Vector2(-4.0 * k, -2.0 * k))
-	elif t < w + st:
-		var k2: float = (t - w) / maxf(st, 0.001)
-		var e: float = _ease_out(k2)
-		_rot("torso", lerpf(-0.13, 0.20, e))
-		_rot("arm_l", lerpf(0.30, -0.75, e))
-		_rot("arm_r", lerpf(-0.25, 0.55, e))
-		_rot("head", lerpf(0.08, -0.06, e))
-		_rot("skirt_l", lerpf(-0.07, -0.32, e))
-		_rot("skirt_r", lerpf(-0.05, 0.28, e))
-		_shift("torso", Vector2(lerpf(-4.0, 12.0, e), -3.0 * sin(k2 * PI)))
-	else:
-		var k3: float = clampf((t - w - st) / maxf(r, 0.001), 0.0, 1.0)
-		var e3: float = _ease_out(k3)
-		_rot("torso", lerpf(0.20, 0.0, e3))
-		_rot("arm_l", lerpf(-0.75, 0.0, e3))
-		_rot("arm_r", lerpf(0.55, 0.0, e3))
-		_rot("head", lerpf(-0.06, 0.0, e3))
-		_rot("skirt_l", lerpf(-0.32, 0.0, e3))
-		_rot("skirt_r", lerpf(0.28, 0.0, e3))
-		_shift("torso", Vector2(lerpf(12.0, 0.0, e3), 0.0))
-
-
-# ---------------- 受击（两职业共用，作用在各自躯干上）
-func _hurt_pose() -> void:
-	var env: float = 0.0
-	if state_t < 0.05:
-		env = state_t / 0.05
-	else:
-		env = 1.0 - _ease_out(clampf((state_t - 0.05) / 0.15, 0.0, 1.0))
-	var dx: float = _hurt_vec.x
-	if absf(dx) < 0.2:
-		dx = 1.0
-	if style == "dancer":
-		_rot("torso", dx * 0.14 * env)
-		_rot("head", dx * 0.12 * env)
-		_rot("arm_l", -dx * 0.20 * env)
-		_rot("arm_r", -dx * 0.18 * env)
-		_rot("skirt_l", dx * 0.10 * env)
-		_rot("skirt_r", dx * 0.10 * env)
-		_shift("torso", Vector2(dx * 8.0 * env, 0.0))
-	else:
-		_rot("body", dx * 0.13 * env)
-		_rot("head", dx * 0.10 * env)
-		_rot("arm_front", -dx * 0.18 * env)
-		_rot("arm_back", -dx * 0.24 * env)
-		_shift("body", Vector2(dx * 9.0 * env, 0.0))

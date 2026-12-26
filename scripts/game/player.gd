@@ -43,7 +43,7 @@ var orbit_speed_bonus := 0.0   # 修女「灯火不灭」：低血时光盾加�
 var chain_ramp := 0.0          # 妖姬「雷音递进」：闪电每多跳一个目标的伤害增幅
 var low_hp := false            # 低血状态（提灯变亮）
 
-var pose = null                 # PoseSprite 或 SkeletonActor（骑士/舞姬用骨骼纸偶）
+var pose = null                 # PoseSprite 或 SkeletonActor（五职业都有骨骼切块，走 SkeletonActor）
 var _placeholder := false
 var _mods: Dictionary = {}
 var _last_step := -1   # 走路换帧计数：脚印扬尘按步频触发
@@ -64,7 +64,7 @@ func setup(p_world: Node, p_hero_id: String) -> void:
 
 func _build_sprite() -> void:
 	var skey := String(hero["sprite"])
-	# 有骨骼切块数据的角色用 Skeleton2D + Polygon2D 纸偶，其余仍走 PoseSprite
+	# 有骨骼切块数据的角色用 Skeleton2D + Polygon2D 纸偶，没有 rig 的 key 仍走 PoseSprite 兜底
 	if SkeletonActor.has_rig(skey):
 		pose = SkeletonActor.new()
 		add_child(pose)
@@ -235,6 +235,13 @@ func on_attack(kind: String) -> void:
 		return
 	atk_lock = 0.30   # 六把武器同时开火时不至于连成一串抽搐，每 0.3s 最多一次挥击
 	pose.attack(kind)
+
+
+## 环绕光盾命中时的小反应：灯笼轻轻一提。不走 on_attack 的出手锁（光盾连着命中会把别的武器动作饿死），
+## 只在当前没在出招时触发，正在播的出手动作优先
+func on_orbit_hit() -> void:
+	if pose != null and (pose.state == "idle" or pose.state == "walk"):
+		pose.attack("orbit")
 
 
 ## 被打中：朝打击来向反方向缩一下
