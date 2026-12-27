@@ -3,6 +3,8 @@ extends Node
 ## 全局数据：输入映射、存档、元进度、上一局结果。
 
 const SAVE_PATH := "user://save_data.json"
+const DEBUG_BACKUP_PATH := "user://save_debug_backup.json"   # 开调试模式前的存档备份，关掉时还回去
+const DEBUG_GOLD := 999999
 
 var gold: int = 0
 var meta: Dictionary = {}        # 圣坛升级 id -> 等级
@@ -20,6 +22,7 @@ var music_on: bool = true
 var sfx_volume: float = 0.8        # 0.0–1.0，暂停菜单滑条
 var music_volume: float = 0.7
 var shake_on: bool = true          # 屏幕震动开关
+var debug_mode: bool = false       # 调试模式：魂晶与全部永久强化拉满（原存档备份，关掉即恢复）
 
 var hero_id: String = "knight"
 var map_id: String = "dungeon"
@@ -78,6 +81,7 @@ func load_save() -> void:
 	sfx_volume = clampf(float(cfg.get_value("save", "sfx_volume", 0.8)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("save", "music_volume", 0.7)), 0.0, 1.0)
 	shake_on = bool(cfg.get_value("save", "shake_on", true))
+	debug_mode = bool(cfg.get_value("save", "debug_mode", false))
 	if typeof(meta) != TYPE_DICTIONARY:
 		meta = {}
 	if typeof(relics) != TYPE_ARRAY:
@@ -111,6 +115,7 @@ func save_game() -> void:
 	cfg.set_value("save", "sfx_volume", sfx_volume)
 	cfg.set_value("save", "music_volume", music_volume)
 	cfg.set_value("save", "shake_on", shake_on)
+	cfg.set_value("save", "debug_mode", debug_mode)
 	cfg.save(SAVE_PATH)
 
 
@@ -303,6 +308,47 @@ func path_unlocked_count(path_id: String) -> int:
 func add_gold(n: int) -> void:
 	gold = max(0, gold + n)
 	save_game()
+
+
+# ------------------------------------------------------------------ 调试模式
+## 把魂晶与全部永久成长拉满：圣坛全满级、遗物全买断 + 双格、三派星盘全亮、角色全解锁
+func _debug_fill() -> void:
+	gold = DEBUG_GOLD
+	for id in GameContent.META.keys():
+		meta[id] = int(GameContent.META[id]["max"])
+	relic_slots = 2
+	for rid in GameContent.RELICS.keys():
+		if not relics.has(rid):
+			relics.append(String(rid))
+	relic_picks = ["bloodpact", "pendulum"]
+	for pid in GameContent.TREE.keys():
+		for nd in GameContent.tree_nodes(String(pid)):
+			var nid := String(nd["id"])
+			if not tree_unlocked.has(nid):
+				tree_unlocked.append(nid)
+	for hid in GameContent.HEROES.keys():
+		if not heroes.has(hid):
+			heroes.append(String(hid))
+
+
+## 开 / 关调试模式：开启前先把手上的存档备份，关闭时原样还回去（调试期间的进度不落盘）
+func set_debug_mode(on: bool) -> void:
+	if on == debug_mode:
+		return
+	if on:
+		save_game()
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(DEBUG_BACKUP_PATH))
+		debug_mode = true
+		_debug_fill()
+		save_game()
+		return
+	debug_mode = false
+	if FileAccess.file_exists(DEBUG_BACKUP_PATH):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(DEBUG_BACKUP_PATH), ProjectSettings.globalize_path(SAVE_PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(DEBUG_BACKUP_PATH))
+		load_save()
+	else:
+		save_game()
 
 
 func record_result(result: Dictionary) -> void:

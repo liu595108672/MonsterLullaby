@@ -137,6 +137,8 @@ Godot --path . res://tools/fx_bench.tscn --autoplay --godmode --nolevelup --hero
 
 **模拟测试参数**（`game.tscn`）：`--autoplay --godmode --hero=xx --speed=N --simsec=秒`，另有 `--weapons=a,b --wlv=N --passives=a,b --nolevelup --stand --cap=N` 强制一套装备 / 临时改普通敌人上限跑模拟（验收 / 平衡采样用）。
 
+**调试模式**：主菜单右下角有「调试模式」开关，一键把魂晶（999999）、圣坛强化全满级、遗物全买断（双格）、三派星盘全点亮、角色全解锁——验证各种强化之后的手感用。开启时原存档会先备份到 `save_debug_backup.json`，关掉开关即原样恢复（调试期间的通关 / 魂晶都不会留下）。截图工具也可以用 `--debug=1` / `--debug=0` 开关。
+
 **资源重建**：
 
 ```bash

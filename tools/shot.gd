@@ -16,6 +16,7 @@ var _unlock := ""
 var _focus := ""
 var _treepath := ""
 var _cards := ""
+var _debug := ""
 
 
 func _ready() -> void:
@@ -52,12 +53,18 @@ func _ready() -> void:
 			_out = a.split("=")[1]
 		elif a.begins_with("--cards="):
 			_cards = a.split("=")[1]
+		elif a.begins_with("--debug="):
+			_debug = a.split("=")[1]
 		elif a.begins_with("--burst="):
 			_burst = int(a.split("=")[1])
 		elif a.begins_with("--gap="):
 			_gap = float(a.split("=")[1])
 		elif a.begins_with("--crop="):
 			_crop = a.split("=")[1]
+	if _debug == "1":
+		GameData.set_debug_mode(true)
+	elif _debug == "0":
+		GameData.set_debug_mode(false)
 	if _grant:
 		GameData.gold = 2400
 		GameData.relic_slots = 2

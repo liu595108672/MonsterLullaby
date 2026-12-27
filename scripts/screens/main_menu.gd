@@ -3,6 +3,8 @@ extends Control
 ## 主菜单。
 
 var help_panel: Control
+var debug_btn: Button
+var gold_label: Label
 
 
 func _ready() -> void:
@@ -81,21 +83,48 @@ func _build() -> void:
 	info.position = Vector2(92, -62)
 	info.add_theme_constant_override("separation", 26)
 	add_child(info)
-	var gold := UITheme.label("魂晶 %d" % GameData.gold, 17, Color("d9b45a"))
-	info.add_child(gold)
+	gold_label = UITheme.label("魂晶 %d" % GameData.gold, 17, Color("d9b45a"))
+	info.add_child(gold_label)
 	var wins := UITheme.label("通关 %d 次" % GameData.wins, 17, Color(0.82, 0.76, 0.65))
 	info.add_child(wins)
 	var best := UITheme.label("最佳生存 %s" % UITheme.format_time(GameData.best_time), 17, Color(0.82, 0.76, 0.65))
 	info.add_child(best)
 
-	var ver := UITheme.label("v0.11.1 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
+	var ver := UITheme.label("v0.12 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-460, -46)
 	ver.custom_minimum_size = Vector2(420, 0)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(ver)
 
+	# 调试模式开关：一键把魂晶与全部永久强化拉满（开之前先备份原存档，关掉即恢复）
+	debug_btn = UITheme.button("", 14)
+	debug_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	debug_btn.position = Vector2(-252, -88)
+	debug_btn.size = Vector2(220, 34)
+	debug_btn.custom_minimum_size = Vector2(220, 34)
+	debug_btn.tooltip_text = "开启后魂晶、圣坛强化、遗物、星盘全部拉满；原存档会先备份，关掉即恢复"
+	debug_btn.pressed.connect(_toggle_debug)
+	add_child(debug_btn)
+	_refresh_debug()
+
 	_build_help()
+
+
+func _refresh_debug() -> void:
+	var on := GameData.debug_mode
+	debug_btn.text = "调试模式：开（已拉满）" if on else "调试模式：关"
+	debug_btn.add_theme_color_override("font_color", Color("e3c273") if on else Color(0.58, 0.54, 0.48))
+	gold_label.text = "魂晶 %d" % GameData.gold
+
+
+func _toggle_debug() -> void:
+	GameData.set_debug_mode(not GameData.debug_mode)
+	_refresh_debug()
+	if GameData.debug_mode:
+		Sfx.play("levelup", -8.0, 1.2, 0.05)
+	else:
+		Sfx.play("ui", -8.0, 1.0)
 
 
 func _menu_button(text: String, size: int, cb: Callable) -> Button:
