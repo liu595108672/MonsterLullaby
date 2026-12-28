@@ -16,6 +16,8 @@ var gold_label: Label
 var weapon_row: HBoxContainer
 var passive_row: HBoxContainer
 var active_row: HBoxContainer
+var active_panels: Array = []      # 两个主动技能槽的面板引用（释放/失败时闪烁用）
+var cast_rect: TextureRect         # 主动技能释放时的全屏技能色边缘闪光
 var boss_bg: Panel
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
@@ -59,6 +61,16 @@ func _build() -> void:
 	hurt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hurt_rect)
+
+	# 主动技能释放反馈：同一张暗角染成技能色，边缘闪一下（中央留清，不挡视线）
+	cast_rect = TextureRect.new()
+	cast_rect.texture = vig
+	cast_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cast_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	cast_rect.modulate = Color(1, 1, 1, 0.0)
+	cast_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cast_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cast_rect)
 
 	# ---------------- 左上：生命 + 武器
 	var left := VBoxContainer.new()
@@ -296,6 +308,7 @@ func set_active(slots: Array) -> void:
 	_last_active = sig
 	for c in active_row.get_children():
 		c.queue_free()
+	active_panels.clear()
 	for s in slots:
 		var col: Color = s["color"]
 		var ch := int(s["charges"])
@@ -321,6 +334,7 @@ func set_active(slots: Array) -> void:
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		holder.add_child(cnt)
 		active_row.add_child(holder)
+		active_panels.append(holder)
 
 
 func set_passives(chips: Array) -> void:
@@ -381,3 +395,28 @@ func flash_hurt() -> void:
 	var tw := create_tween()
 	tw.tween_property(hurt_rect, "modulate:a", 0.45, 0.05)
 	tw.tween_property(hurt_rect, "modulate:a", 0.0, 0.26)
+
+
+## 主动技能槽位闪烁：slot=0/1；fail=true 红闪（次数用尽还按），否则亮一下（成功释放）
+func flash_active(slot: int, fail: bool = false) -> void:
+	if slot < 0 or slot >= active_panels.size():
+		return
+	var p: Panel = active_panels[slot]
+	if not is_instance_valid(p):
+		return
+	var base := p.modulate
+	var tw := create_tween()
+	if fail:
+		p.modulate = Color(1.9, 0.4, 0.4, base.a)
+		tw.tween_property(p, "modulate", base, 0.45)
+	else:
+		p.modulate = Color(2.0, 2.0, 1.5, base.a)
+		tw.tween_property(p, "modulate", base, 0.35)
+
+
+## 主动技能释放的全屏反馈：边缘染一层技能色，快进慢出
+func flash_cast(col: Color) -> void:
+	cast_rect.modulate = Color(col.r, col.g, col.b, cast_rect.modulate.a)
+	var tw := create_tween()
+	tw.tween_property(cast_rect, "modulate:a", 0.26, 0.06)
+	tw.tween_property(cast_rect, "modulate:a", 0.0, 0.34)

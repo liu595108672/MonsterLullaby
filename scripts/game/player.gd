@@ -274,6 +274,13 @@ func on_attack(kind: String) -> void:
 	pose.attack(kind)
 
 
+## 主动技能施放的起手式：借攻击姿势给一个明显的"放技能了"动作
+func on_active_cast() -> void:
+	if pose != null and (pose.state == "idle" or pose.state == "walk"):
+		atk_lock = maxf(atk_lock, 0.30)
+		pose.attack("nova")
+
+
 ## 环绕光盾命中时的小反应：灯笼轻轻一提。不走 on_attack 的出手锁（光盾连着命中会把别的武器动作饿死），
 ## 只在当前没在出招时触发，正在播的出手动作优先
 func on_orbit_hit() -> void:

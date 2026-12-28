@@ -1025,12 +1025,25 @@ func use_active(slot: int) -> void:
 		return
 	if int(active_charges[slot]) <= 0:
 		hud.toast("「%s」次数已用尽" % String(d["name"]))
+		hud.flash_active(slot, true)
+		Sfx.play("ui", -10.0, 0.7, 0.05)
 		return
 	active_charges[slot] = int(active_charges[slot]) - 1
 	active_cd = 0.35
 	_apply_active(sid)
+	# ---- 释放反馈四件套：脚下技能色冲击环 + 施法起手式 + 技能名飘字 + 全屏边缘技能色闪光
+	var scol: Color = Color(d["color"])
+	spawn_ring(player.position + Vector2(0.0, -36.0), 24.0, 118.0, 0.34, scol, 4.0)
+	spawn_ring(player.position + Vector2(0.0, -36.0), 8.0, 58.0, 0.22, Color(1.0, 1.0, 1.0), 2.5)
+	player.on_active_cast()
+	var ft := FXText.new()
+	fx_root.add_child(ft)
+	ft.setup(player.position + Vector2(0.0, -100.0), "「%s」" % String(d["name"]), scol.lightened(0.35), 20, 46.0)
 	hud.toast("释放「%s」 · 剩余 %d 次" % [String(d["name"]), int(active_charges[slot])])
 	hud.set_active(_active_slots())
+	hud.flash_active(slot, false)
+	hud.flash_cast(scol)
+	Sfx.play("revive", -14.0, 1.5, 0.04)
 
 
 func _apply_active(sid: String) -> void:
