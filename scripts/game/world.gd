@@ -1121,6 +1121,68 @@ func _apply_active(sid: String) -> void:
 				defer_game(0.12 + 0.46 * float(i), _storm_strike)
 			spawn_ring(player.position, 30.0, 220.0, 0.4, Color("b7c6e6"), 3.0, 0.7)
 			Sfx.play("boss_roar", -9.0, 1.8, 0.05)
+		"purge":
+			# 湮灭领域：380 范围 400 固定伤害清杂兵（不吃武器加成，保底清场）
+			var rad_p := 380.0
+			for e in neighbors(player.position, rad_p + 60.0):
+				if not is_instance_valid(e) or bool(e.get("dead")):
+					continue
+				if e.position.distance_to(player.position) <= rad_p + float(e.get("radius")):
+					damage_enemy(e, 400.0, player.position, 260.0, false, Color("dce6ff"))
+			spawn_nova(player.position, 0.0, rad_p, 900.0, Color("c9d6f0"))
+			spawn_burst(player.position, Color("e6eeff"), rad_p * 0.6, true)
+			_hitstop(90)
+			shake = maxf(shake, 9.0)
+			Sfx.play("explode", -3.0, 0.8, 0.04)
+		"cannon":
+			# 破军光炮：朝面朝方向的贯穿直线，320 固定伤害
+			var dir_c: Vector2 = player.facing
+			if dir_c.length_squared() < 0.01:
+				dir_c = Vector2.RIGHT
+			dir_c = dir_c.normalized()
+			var origin: Vector2 = player.position + Vector2(0.0, -40.0)
+			var length_c := 620.0
+			var half_w := 75.0
+			var normal := Vector2(-dir_c.y, dir_c.x)
+			for e in neighbors(origin, length_c + 60.0):
+				if not is_instance_valid(e) or bool(e.get("dead")):
+					continue
+				var rel: Vector2 = e.position - origin
+				var along := rel.dot(dir_c)
+				if along < -10.0 or along > length_c + float(e.get("radius")):
+					continue
+				if absf(rel.dot(normal)) > half_w + float(e.get("radius")):
+					continue
+				damage_enemy(e, 320.0, origin, 200.0, false, Color("f6e8bd"))
+			var lance := FXLance.new()
+			fx_root.add_child(lance)
+			lance.setup(origin, dir_c.angle(), length_c, Color("f3dfa8"), 150.0)
+			spawn_burst(origin, Color("fff3cc"), 120.0, false)
+			spawn_shards(origin + dir_c * length_c, Color("f3dfa8"), 10, 160.0, 380.0, dir_c, 1.6, 260.0, 1.0)
+			shake = maxf(shake, 6.0)
+			Sfx.play("shoot", -3.0, 0.7, 0.1)
+		"execute":
+			# 处决：190 范围内非 BOSS 敌人立即死亡（精英照杀）
+			var rad_x := 190.0
+			var executed := 0
+			for e in neighbors(player.position, rad_x + 60.0):
+				if not is_instance_valid(e) or bool(e.get("dead")):
+					continue
+				if e.position.distance_to(player.position) > rad_x + float(e.get("radius")):
+					continue
+				if e.is_boss:
+					continue
+				executed += 1
+				e.hp = 0.0
+				e._die()
+			spawn_burst(player.position, Color("e06a5a"), rad_x, true)
+			spawn_ring(player.position, rad_x * 1.15, 16.0, 0.42, Color("b8554e"), 4.0, 0.72)
+			spawn_shards(player.position + Vector2(0.0, -20.0), Color("ff9a8a"), 14, 200.0, 420.0, Vector2.INF, TAU, 420.0, 1.2)
+			_hitstop(110)
+			shake = maxf(shake, 8.0)
+			if executed >= 8:
+				hero_say("都安睡吧。")
+			Sfx.play("explode", -4.0, 0.6, 0.05)
 
 
 func _storm_strike() -> void:

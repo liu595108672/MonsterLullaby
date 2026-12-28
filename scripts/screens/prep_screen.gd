@@ -154,8 +154,8 @@ func _build() -> void:
 
 	# ---------------- 主动技能（选 2，Q / E 释放）
 	var act_box := PanelContainer.new()
-	act_box.position = Vector2(850, 620)
-	act_box.custom_minimum_size = Vector2(412, 62)
+	act_box.position = Vector2(850, 588)
+	act_box.custom_minimum_size = Vector2(412, 100)
 	act_box.add_theme_stylebox_override("panel", UITheme.panel(Color(0.09, 0.08, 0.07, 0.92), 6, Color(0.30, 0.27, 0.22, 0.9), 1))
 	add_child(act_box)
 	var apad := MarginContainer.new()
@@ -169,11 +169,14 @@ func _build() -> void:
 	apad.add_child(av)
 	var atitle := UITheme.label("主动技能 · 选 2（Q / E 释放，次数有限）", 12, Color("c8a24a"))
 	av.add_child(atitle)
-	var arow := HBoxContainer.new()
-	arow.add_theme_constant_override("separation", 3)
-	av.add_child(arow)
-	for aid in GameContent.ACTIVE_SKILLS.keys():
-		arow.add_child(_active_chip(String(aid)))
+	# 11 个芯片排两行（6 + 5）
+	var arows: Array = [HBoxContainer.new(), HBoxContainer.new()]
+	for r2 in arows:
+		(r2 as HBoxContainer).add_theme_constant_override("separation", 3)
+		av.add_child(r2)
+	var akeys := GameContent.ACTIVE_SKILLS.keys()
+	for i in akeys.size():
+		(arows[i / 6] as HBoxContainer).add_child(_active_chip(String(akeys[i])))
 
 
 func _active_chip(aid: String) -> Button:
