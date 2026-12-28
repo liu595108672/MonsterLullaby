@@ -416,7 +416,9 @@ static func _dancer_idle(a: SkeletonActor) -> void:
 	a._rot("arm_r", sin(t * 1.5 + 2.2) * 0.06)
 	a._rot("skirt_l", sin(t * 1.4 + 0.3) * 0.06)
 	a._rot("skirt_r", sin(t * 1.4 + 1.5) * 0.06)
-	a._rot("leg", sin(t * 1.8) * 0.015)
+	a._rot("thigh_l", sin(t * 1.8) * 0.012)
+	a._rot("shin_l", maxf(0.0, -sin(t * 1.8)) * 0.02)
+	a._rot("leg_r", -sin(t * 1.8) * 0.012)
 
 
 static func _dancer_walk(a: SkeletonActor) -> void:
@@ -425,11 +427,14 @@ static func _dancer_walk(a: SkeletonActor) -> void:
 	a._shift("torso", Vector2(sway * 8.0, -absf(sin(p)) * (5.0 + 3.5 * a._ratio)))
 	a._rot("torso", sway * 0.05 + 0.03)
 	a._rot("head", -sway * 0.04)
-	a._rot("leg", sin(p) * 0.30)
+	# 前腿：大腿前后摆 + 摆动相屈膝（同游侠/修女的双段腿思路）；后腿反相绕膝摆 → 两条腿交替而不是一条腿钟摆
+	a._rot("thigh_l", sway * 0.24)
+	a._rot("shin_l", maxf(0.0, -cos(p)) * 0.50 + maxf(0.0, cos(p)) * 0.10)
+	a._rot("leg_r", -sway * 0.22)
 	a._rot("arm_l", sin(p + 0.8) * 0.14)
-	a._rot("arm_r", -sin(p) * 0.16)
-	a._rot("skirt_l", sin(p - 0.5) * 0.22 + 0.05)
-	a._rot("skirt_r", sin(p - 1.1) * 0.22 + 0.05)
+	a._rot("arm_r", -sway * 0.16)
+	a._rot("skirt_l", sin(p - 0.5) * 0.14 + 0.05)
+	a._rot("skirt_r", sin(p - 1.1) * 0.14 + 0.05)
 
 
 static func _dancer_attack(a: SkeletonActor) -> void:

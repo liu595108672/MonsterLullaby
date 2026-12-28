@@ -111,50 +111,107 @@ const RIGS := {
 			{"name": "arm_r", "parent": "torso", "at": Vector2(290, 195)},
 			{"name": "skirt_l", "parent": "root", "at": Vector2(222, 330)},
 			{"name": "skirt_r", "parent": "root", "at": Vector2(258, 330)},
-			{"name": "leg", "parent": "root", "at": Vector2(235, 340)},
+			{"name": "thigh_l", "parent": "root", "at": Vector2(204, 306)},
+			{"name": "shin_l", "parent": "thigh_l", "at": Vector2(213, 434)},
+			{"name": "leg_r", "parent": "root", "at": Vector2(240, 430)},
 		],
 		"parts": [
-			# ---- 裙摆左 / 右（含半透薄纱）
-			{"bone": "skirt_l", "z": 0, "poly": [
-				Vector2(140, 235), Vector2(215, 222), Vector2(230, 290), Vector2(232, 360),
-				Vector2(230, 430), Vector2(215, 490), Vector2(195, 520), Vector2(165, 525),
-				Vector2(140, 505), Vector2(120, 470), Vector2(108, 420), Vector2(112, 360),
-				Vector2(122, 300),
+			# 层级（后→前）：内衬垫底 < 后腿 < 裙摆 < 前腿 < 躯干 < 手臂 < 头
+			# 两条腿：前腿（亮的那条，从裙子开衩里露出来）大腿 + 小腿两段；后腿（阴影里那条，从裙片下面露出来）绕膝摆
+			# ---- 内衬垫底：腿摆开时开衩缝里露出的是布料（错位 UV 采样裙片），不是背景
+			{"bone": "skirt_l", "z": 0, "uv_off": Vector2(46, -10), "poly": [
+				Vector2(186, 294), Vector2(199, 294), Vector2(203, 318), Vector2(207, 338),
+				Vector2(212, 356), Vector2(217, 372), Vector2(221, 390), Vector2(223, 406),
+				Vector2(224, 420), Vector2(227, 432), Vector2(230, 444), Vector2(230, 456),
+				Vector2(195, 456), Vector2(193, 428), Vector2(191, 404), Vector2(188, 376),
+				Vector2(183, 356), Vector2(178, 334), Vector2(181, 314),
 			]},
-			{"bone": "skirt_r", "z": 0, "poly": [
+			{"bone": "skirt_l", "z": 0, "uv_off": Vector2(46, -140), "poly": [
+				Vector2(194, 450), Vector2(230, 450), Vector2(230, 472), Vector2(230, 500),
+				Vector2(231, 522), Vector2(233, 540), Vector2(233, 560), Vector2(230, 574),
+				Vector2(214, 576), Vector2(194, 572), Vector2(188, 562), Vector2(198, 546),
+				Vector2(206, 532), Vector2(208, 518), Vector2(202, 490), Vector2(197, 462),
+			]},
+			{"bone": "skirt_r", "z": 0, "uv_off": Vector2(30, -90), "poly": [
+				Vector2(222, 418), Vector2(260, 418), Vector2(260, 450), Vector2(259, 472),
+				Vector2(258, 492), Vector2(253, 504), Vector2(252, 518), Vector2(255, 532),
+				Vector2(259, 548), Vector2(258, 562), Vector2(252, 574), Vector2(232, 576),
+				Vector2(226, 572), Vector2(226, 540), Vector2(226, 500), Vector2(226, 460),
+				Vector2(222, 434),
+			]},
+			# ---- 后腿（带右脚跟，绕膝摆动；顶部塞在裙片下面）
+			{"bone": "leg_r", "z": 1, "poly": [
+				Vector2(224, 420), Vector2(258, 420), Vector2(258, 450), Vector2(257, 464),
+				Vector2(256, 480), Vector2(254, 492), Vector2(251, 502), Vector2(250, 514),
+				Vector2(250, 524), Vector2(253, 534), Vector2(256, 546), Vector2(255, 558),
+				Vector2(252, 566), Vector2(247, 571), Vector2(236, 574), Vector2(228, 572),
+				Vector2(228, 560), Vector2(229, 544), Vector2(230, 528), Vector2(229, 514),
+				Vector2(228, 498), Vector2(228, 478), Vector2(228, 456), Vector2(226, 440),
+				Vector2(224, 430),
+			]},
+			# ---- 裙摆左：沿前腿左缘裁开（右侧让给腿）
+			{"bone": "skirt_l", "z": 2, "poly": [
+				Vector2(140, 235), Vector2(215, 222), Vector2(230, 290), Vector2(200, 292),
+				Vector2(190, 294), Vector2(186, 300), Vector2(182, 316), Vector2(179, 332),
+				Vector2(182, 348), Vector2(184, 362), Vector2(187, 376), Vector2(190, 392),
+				Vector2(192, 406), Vector2(194, 420), Vector2(196, 434), Vector2(198, 450),
+				Vector2(200, 462), Vector2(203, 478), Vector2(206, 492), Vector2(209, 504),
+				Vector2(211, 516), Vector2(206, 520), Vector2(198, 522), Vector2(180, 522),
+				Vector2(165, 525), Vector2(140, 505), Vector2(120, 470), Vector2(108, 420),
+				Vector2(112, 360), Vector2(122, 300),
+			]},
+			# ---- 裙摆右：含盖住后腿的前襟片；左缘贴着前腿右缘走，下缘贴着后腿右缘走（露出两腿和右脚跟）
+			{"bone": "skirt_r", "z": 2, "poly": [
 				Vector2(210, 222), Vector2(295, 232), Vector2(330, 290), Vector2(348, 350),
 				Vector2(356, 420), Vector2(350, 480), Vector2(325, 515), Vector2(295, 522),
-				Vector2(268, 500), Vector2(258, 450), Vector2(246, 390), Vector2(236, 330),
-				Vector2(224, 280),
+				Vector2(284, 528), Vector2(276, 531), Vector2(268, 522), Vector2(260, 520),
+				Vector2(255, 516), Vector2(251, 508), Vector2(251, 496), Vector2(255, 482),
+				Vector2(258, 468), Vector2(258, 456), Vector2(256, 448), Vector2(250, 444),
+				Vector2(240, 440), Vector2(232, 436), Vector2(226, 431), Vector2(222, 426),
+				Vector2(220, 412), Vector2(219, 396), Vector2(216, 374), Vector2(211, 356),
+				Vector2(206, 340), Vector2(201, 324), Vector2(197, 308), Vector2(195, 296),
+				Vector2(206, 278),
 			]},
-			# ---- 腿 + 足（前侧可见的腿与双足）
-			{"bone": "leg", "z": 1, "poly": [
-				Vector2(206, 300), Vector2(255, 296), Vector2(262, 350), Vector2(262, 420),
-				Vector2(262, 470), Vector2(300, 520), Vector2(302, 576), Vector2(250, 578),
-				Vector2(225, 560), Vector2(200, 570), Vector2(190, 556), Vector2(205, 540),
-				Vector2(212, 522), Vector2(208, 470), Vector2(210, 400), Vector2(206, 350),
+			# ---- 前腿大腿（髋 → 膝）
+			{"bone": "thigh_l", "z": 3, "poly": [
+				Vector2(189, 292), Vector2(196, 292), Vector2(198, 308), Vector2(202, 324),
+				Vector2(205, 338), Vector2(210, 356), Vector2(214, 372), Vector2(217, 390),
+				Vector2(219, 406), Vector2(220, 420), Vector2(222, 430), Vector2(225, 442),
+				Vector2(197, 442), Vector2(196, 434), Vector2(194, 420), Vector2(192, 406),
+				Vector2(190, 392), Vector2(187, 376), Vector2(184, 362), Vector2(182, 348),
+				Vector2(179, 332), Vector2(182, 316), Vector2(186, 300),
+			]},
+			# ---- 前腿小腿 + 左脚（膝 → 脚趾；右脚跟归后腿）
+			{"bone": "shin_l", "z": 3, "poly": [
+				Vector2(197, 428), Vector2(226, 428), Vector2(227, 436), Vector2(228, 452),
+				Vector2(228, 470), Vector2(228, 490), Vector2(228, 510), Vector2(229, 522),
+				Vector2(230, 536), Vector2(230, 552), Vector2(229, 566), Vector2(228, 572),
+				Vector2(222, 574), Vector2(212, 574), Vector2(200, 572), Vector2(192, 568),
+				Vector2(190, 562), Vector2(197, 556), Vector2(203, 548), Vector2(206, 540),
+				Vector2(210, 530), Vector2(211, 520), Vector2(210, 506), Vector2(208, 492),
+				Vector2(205, 478), Vector2(202, 464), Vector2(199, 450), Vector2(197, 440),
 			]},
 			# ---- 躯干（露背 + 胸衣）
-			{"bone": "torso", "z": 2, "poly": [
+			{"bone": "torso", "z": 4, "poly": [
 				Vector2(188, 290), Vector2(186, 205), Vector2(194, 172), Vector2(214, 152),
 				Vector2(250, 146), Vector2(292, 155), Vector2(305, 190), Vector2(305, 240),
 				Vector2(310, 290), Vector2(296, 330), Vector2(262, 342), Vector2(225, 336),
 				Vector2(200, 320),
 			]},
 			# ---- 抬起的手（画面左，托光）
-			{"bone": "arm_l", "z": 3, "poly": [
+			{"bone": "arm_l", "z": 5, "poly": [
 				Vector2(110, 152), Vector2(150, 140), Vector2(180, 160), Vector2(203, 200),
 				Vector2(205, 245), Vector2(196, 268), Vector2(165, 262), Vector2(142, 250),
 				Vector2(150, 215), Vector2(128, 205), Vector2(108, 178),
 			]},
 			# ---- 垂下的手（画面右）
-			{"bone": "arm_r", "z": 3, "poly": [
+			{"bone": "arm_r", "z": 5, "poly": [
 				Vector2(275, 180), Vector2(305, 175), Vector2(318, 220), Vector2(332, 270),
 				Vector2(338, 310), Vector2(322, 335), Vector2(300, 330), Vector2(298, 290),
 				Vector2(290, 240), Vector2(278, 210),
 			]},
 			# ---- 头 + 发
-			{"bone": "head", "z": 4, "poly": [
+			{"bone": "head", "z": 6, "poly": [
 				Vector2(172, 115), Vector2(190, 72), Vector2(230, 55), Vector2(270, 62),
 				Vector2(295, 88), Vector2(300, 125), Vector2(285, 155), Vector2(250, 170),
 				Vector2(225, 170), Vector2(195, 150),
