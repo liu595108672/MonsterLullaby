@@ -313,7 +313,7 @@ func _fire_frost() -> bool:
 	var col := weapon_color()
 	var fx := FXNova.new()
 	world.fx_root.add_child(fx)
-	fx.setup(world, player.position, float(s["damage"]) * player.damage_mult, radius, float(s["speed"]), col)
+	fx.setup(world, player.position, float(s["damage"]) * player.damage_mult, radius, float(s["speed"]), col, "frost")
 	fx.slow = float(s["slow"])
 	fx.slow_dur = float(s["duration"])
 	world.spawn_shards(player.position + Vector2(0.0, -20.0), Color("dff3ff"), 14, 180.0, 420.0, Vector2.INF, TAU, 380.0, 1.0)

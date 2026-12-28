@@ -55,8 +55,7 @@ func _impact() -> void:
 			continue
 		if to.distance_to(e.position) <= radius + float(e.get("radius")):
 			world.damage_enemy(e, damage, to, knock, true, color)
-	world.spawn_ring(to, radius * 0.30, radius * 1.15, 0.32, color, 5.0, 0.72)
-	world.spawn_ring(to, radius * 0.10, radius * 0.70, 0.20, Color("fff0c8"), 3.0, 0.72)
+	world.spawn_burst(to, color, radius, false)
 	world.spawn_shards(to, color, 10, 150.0, 380.0, Vector2.INF, TAU, 520.0, 1.1)
 	if not zone_stats.is_empty():
 		world.spawn_zone(to, float(zone_stats.get("damage", 6.0)), float(zone_stats.get("radius", radius * 0.8)),

@@ -81,7 +81,7 @@ func _impact() -> void:
 			continue
 		if position.distance_to(e.position) <= radius + float(e.get("radius")):
 			world.damage_enemy(e, damage, position, knock, true, color)
-	world.spawn_ring(position, radius * 0.35, radius * 1.2, 0.30, color, 4.0, 0.66)
+	world.spawn_burst(position, color, radius, true)
 	world.spawn_ring(position, 6.0, radius * 0.62, 0.16, Color(1.0, 0.95, 0.80), 5.0, 0.66, true)
 	world.spawn_shards(position, color.lightened(0.3), 10, 130.0, 340.0, Vector2.INF, TAU, 460.0, 1.0)
 	# 向上喷起的一股火屑（落雷是朝上的电火花）

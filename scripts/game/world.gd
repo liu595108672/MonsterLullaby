@@ -732,6 +732,13 @@ func spawn_shards(pos: Vector2, color: Color, count: int, speed_min: float, spee
 	fx.setup(pos, color, count, speed_min, speed_max, dir, spread, gravity, p_scale)
 
 
+## 打击点的爆闪组合（FXBurst）：白闪 + 双冲击环 + 放射光线 + 贴地光斑。strong=true 更大更久。
+func spawn_burst(pos: Vector2, color: Color, radius: float, strong: bool = false) -> void:
+	var fx := FXBurst.new()
+	fx_root.add_child(fx)
+	fx.setup(pos, color, radius, strong)
+
+
 func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Color, width: float = 4.0, squash: float = 1.0,
 		ground: bool = false) -> void:
 	var fx := FXRing.new()
@@ -1057,6 +1064,7 @@ func _apply_active(sid: String) -> void:
 			_slow_t = 5.0
 			_slow_mult = 0.3
 			spawn_nova(player.position, 0.0, 560.0, 1100.0, Color("9d86cc"))
+			spawn_burst(player.position, Color("c9a6e8"), 170.0, false)
 			shake = maxf(shake, 3.0)
 			Sfx.play("boss_roar", -8.0, 1.6, 0.03)
 		"shockwave":
@@ -1067,6 +1075,7 @@ func _apply_active(sid: String) -> void:
 				if e.position.distance_to(player.position) <= rad + float(e.get("radius")):
 					damage_enemy(e, 45.0 * player.damage_mult, player.position, 520.0)
 			spawn_nova(player.position, 0.0, rad, 720.0, Color("d08055"))
+			spawn_burst(player.position, Color("ffb070"), rad * 0.7, true)
 			spawn_spark(player.position, Color("ffd0a0"), 1.8)
 			shake = maxf(shake, 6.0)
 			Sfx.play("explode", -4.0, 1.1, 0.04)
@@ -1078,6 +1087,7 @@ func _apply_active(sid: String) -> void:
 				if e.position.distance_to(player.position) <= radj + float(e.get("radius")):
 					damage_enemy(e, 140.0 * player.damage_mult, player.position, 380.0)
 			spawn_nova(player.position, 0.0, radj, 1300.0, Color("f0d79a"))
+			spawn_burst(player.position, Color("fff0b8"), radj * 0.55, true)
 			spawn_spark(player.position, Color("fff3cc"), 2.4)
 			shake = maxf(shake, 10.0)
 			Sfx.play("explode", -2.0, 0.7, 0.03)

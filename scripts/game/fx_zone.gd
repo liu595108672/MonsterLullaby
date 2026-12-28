@@ -1,7 +1,8 @@
 class_name FXZone
 extends Node2D
 
-## 圣水领域：留在地上的持续伤害水洼。
+## 地面持续领域（圣水 / 火池 / 陨星余火）：光污染版——
+## 双层底光 + 内圈脉动 + 双向旋转虚线弧 + 上升光点 + 周期性竖直光柱 + 边缘光点。
 
 var world: Node = null
 var damage := 6.0
@@ -13,6 +14,8 @@ var color := Color("9cc4bd")
 var elapsed := 0.0
 var tick_timer := 0.0
 var seed_offset := 0.0
+var motes: Array = []   # 上升光点：{a 角度, rr 半径比例, ph 相位, sp 速度, r 尺寸}
+var wisps: Array = []   # 竖直光柱：{a 角度, ph 相位}
 
 
 func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_duration: float, p_tick: float, p_color: Color = Color("9cc4bd")) -> void:
@@ -25,6 +28,9 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_dura
 	color = p_color
 	seed_offset = randf() * 10.0
 	z_index = 4
+	for i in 10:
+		motes.append({"a": randf() * TAU, "rr": randf_range(0.2, 0.95), "ph": randf(), "sp": randf_range(0.22, 0.5), "r": randf_range(1.6, 3.4)})
+	wisps = [{"a": randf() * TAU, "ph": 0.0}, {"a": randf() * TAU, "ph": 0.4}, {"a": randf() * TAU, "ph": 0.75}]
 
 
 func _process(delta: float) -> void:
@@ -47,8 +53,16 @@ func _tick() -> void:
 			continue
 		if position.distance_to(e.position) <= radius + float(e.get("radius")):
 			world.damage_enemy(e, damage, position, 0.0, false, color)
-	if randf() < 0.5:
+	if randf() < 0.4:
 		world.spawn_spark(position + Vector2(randf_range(-radius, radius), randf_range(-radius, radius) * 0.6), color, 0.4)
+
+
+## 一段旋转虚线弧（n 段短弧围一圈）
+func _dashed_arc(rr: float, rot: float, n: int, c: Color, wd: float) -> void:
+	var step := TAU / float(n)
+	for i in n:
+		var a0 := rot + step * float(i)
+		draw_arc(Vector2.ZERO, rr, a0, a0 + step * 0.55, 4, c, wd)
 
 
 func _draw() -> void:
@@ -56,9 +70,35 @@ func _draw() -> void:
 	if elapsed > duration - 0.7:
 		fade = clampf((duration - elapsed) / 0.7, 0.0, 1.0)
 	var wob := sin(elapsed * 3.0 + seed_offset) * 2.0
-	draw_circle(Vector2.ZERO, radius + wob, Color(color, 0.13 * fade))
-	draw_circle(Vector2.ZERO, radius * 0.72, Color(color, 0.07 * fade))
-	draw_arc(Vector2.ZERO, radius + wob, 0.0, TAU, 40, Color(color, 0.45 * fade), 2.0)
+	var pulse := 0.5 + 0.5 * sin(elapsed * 4.0 + seed_offset)
+	# 双层底光 + 内圈脉动
+	draw_circle(Vector2.ZERO, radius + wob, Color(color, 0.14 * fade))
+	draw_circle(Vector2.ZERO, radius * 0.72, Color(color, 0.08 * fade))
+	draw_circle(Vector2.ZERO, radius * 0.45 * (1.0 + 0.05 * pulse), Color(color, 0.10 * fade * (0.6 + 0.4 * pulse)))
+	draw_circle(Vector2.ZERO, radius * 0.22, Color(1.0, 1.0, 1.0, 0.06 * fade * (0.5 + 0.5 * pulse)))
+	# 双向旋转虚线弧（外缘 + 内缘反向转）
+	_dashed_arc(radius + wob, elapsed * 0.9 + seed_offset, 12, Color(color, 0.55 * fade), 2.2)
+	_dashed_arc(radius * 0.66, -elapsed * 1.3 + seed_offset, 9, Color(color.lightened(0.2), 0.35 * fade), 1.6)
+	# 主环
+	draw_arc(Vector2.ZERO, radius + wob, 0.0, TAU, 40, Color(color, 0.5 * fade), 2.0)
+	# 上升光点：从领域里飘起来，越升越小越淡
+	for m in motes:
+		var h := fmod(float(m["ph"]) + elapsed * float(m["sp"]), 1.0)
+		var ba := float(m["a"]) + elapsed * 0.3
+		var p := Vector2(cos(ba), sin(ba) * 0.62) * radius * float(m["rr"])
+		p.y -= h * 40.0
+		var ma := sin(h * PI) * fade
+		draw_circle(p, float(m["r"]) * (1.0 - h * 0.4), Color(color.lightened(0.3), 0.75 * ma))
+		draw_circle(p, float(m["r"]) * 0.5, Color(1.0, 1.0, 1.0, 0.6 * ma))
+	# 竖直光柱：边缘上周期性立起一撮细光
+	for w2 in wisps:
+		var h2 := fmod(float(w2["ph"]) + elapsed * 0.42, 1.0)
+		var ba2: float = float(w2["a"]) + elapsed * 0.2
+		var bp := Vector2(cos(ba2), sin(ba2) * 0.62) * radius * 0.8
+		var wa := sin(h2 * PI) * fade
+		draw_rect(Rect2(bp.x - 1.5, bp.y - 6.0 - h2 * 42.0, 3.0, 26.0), Color(color.lightened(0.35), 0.30 * wa))
+		draw_rect(Rect2(bp.x - 0.5, bp.y - 6.0 - h2 * 42.0, 1.0, 26.0), Color(1.0, 1.0, 1.0, 0.35 * wa))
+	# 边缘光点（原有的保留）
 	for i in 5:
 		var a := elapsed * 1.6 + float(i) * TAU / 5.0 + seed_offset
 		var p := Vector2(cos(a), sin(a)) * radius * 0.62

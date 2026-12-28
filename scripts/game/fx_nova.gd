@@ -1,9 +1,11 @@
 class_name FXNova
 extends Node2D
 
-## 扩散的环形冲击：环每扫过一个敌人只结算一次。
-## 颜色决定气质（火橙 / 冰蓝 / 圣金 / 雷紫）；slow > 0 时扫到的敌人附带减速（冰霜冲击）。
-## 轮缘上画一圈朝外的短刺——火是火舌、冰是冰棱，不再是光秃秃的一个圈。
+## 扩散的环形冲击（光污染版）：起爆白闪 + 三重冲击环 + 旋转放射光线 +
+## 轮缘刺（style="frost" 时换成六臂冰晶）+ 环上流光 + 贴地光斑 + 到位后的余晖环。
+## 环每扫过一个敌人只结算一次；slow > 0 时扫到的敌人附带减速（冰霜冲击）。
+
+const FADE := 0.32   # 主环到位后的余晖时长
 
 var world: Node = null
 var damage := 20.0
@@ -13,31 +15,47 @@ var color := Color("d98055")
 var slow := 0.0        # > 0：扫到的敌人减速这个比例
 var slow_dur := 0.0
 var knock := 180.0
-var spikes: Array = []   # 轮缘短刺：{a 角度, len 相对长度, w 相对粗细}
+var style := ""        # "frost"：轮缘画冰晶；其余画火舌刺
+var spikes: Array = []   # 轮缘刺：{a 角度, len 相对长度, w 相对粗细}
+var rays: Array = []     # 放射光线：{a 角度, len 相对长度, w 线宽}
+var dots: Array = []     # 环上流光：{a 角度, sp 速度系数}
 var r := 12.0
 var prev_r := 0.0
+var fade_t := -1.0       # >= 0：进入余晖阶段
 var hit_ids: Dictionary = {}
 
 
-func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_speed: float, p_color: Color) -> void:
+func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_speed: float, p_color: Color, p_style: String = "") -> void:
 	world = p_world
 	position = pos
 	damage = p_damage
 	max_radius = p_radius
 	speed = p_speed
 	color = p_color
+	style = p_style
 	z_index = 24
 	for i in 14:
 		spikes.append({"a": TAU * float(i) / 14.0 + randf_range(-0.15, 0.15), "len": randf_range(0.10, 0.24), "w": randf_range(0.025, 0.06)})
+	for i in 10:
+		rays.append({"a": TAU * float(i) / 10.0 + randf_range(-0.22, 0.22), "len": randf_range(0.55, 1.0), "w": randf_range(1.6, 3.2)})
+	for i in 12:
+		dots.append({"a": TAU * float(i) / 12.0 + randf_range(-0.1, 0.1), "sp": randf_range(0.85, 1.3)})
 
 
 func _process(delta: float) -> void:
+	if fade_t >= 0.0:
+		fade_t += delta
+		if fade_t >= FADE:
+			queue_free()
+			return
+		queue_redraw()
+		return
 	prev_r = r
 	r += speed * delta
 	_damage_ring()
 	queue_redraw()
 	if r > max_radius + 20.0:
-		queue_free()
+		fade_t = 0.0
 
 
 func _damage_ring() -> void:
@@ -59,16 +77,62 @@ func _damage_ring() -> void:
 
 
 func _draw() -> void:
+	if fade_t >= 0.0:
+		# 余晖：主环停在最大半径上慢慢熄灭
+		var kf := fade_t / FADE
+		var af := 1.0 - kf
+		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 56, Color(color, 0.38 * af), 6.0 * af + 1.0)
+		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.22 * af), 2.0)
+		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
+		draw_circle(Vector2.ZERO, max_radius * 0.8, Color(color, 0.10 * af))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	var k := clampf(r / maxf(max_radius, 1.0), 0.0, 1.0)
 	var alpha := (1.0 - k) * 0.9
-	# 轮缘短刺：随扩散略微旋转、越到后面越短
+	# 起爆白闪：前 30% 扩散时间里中心炸一团
+	if k < 0.30:
+		var fk := k / 0.30
+		draw_circle(Vector2.ZERO, max_radius * 0.5 * (0.35 + 0.65 * fk), Color(1.0, 1.0, 1.0, 0.85 * (1.0 - fk)))
+		draw_circle(Vector2.ZERO, max_radius * 0.28 * (0.35 + 0.65 * fk), Color(color.lightened(0.4), 0.9 * (1.0 - fk)))
+	# 贴地光斑（随环一起长大）
+	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, r * 0.95, Color(color, 0.11 * alpha))
+	draw_arc(Vector2.ZERO, r * 0.8, 0.0, TAU, 44, Color(color, 0.30 * alpha), 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 旋转放射光线：从中心伸到环外，随扩散慢慢转
+	var rot := r * 0.004
+	for ray in rays:
+		var a: float = float(ray["a"]) + rot
+		var r0 := r * 0.22
+		var r1 := r * (0.55 + 0.50 * float(ray["len"]))
+		draw_line(Vector2.from_angle(a) * r0, Vector2.from_angle(a) * r1, Color(color, 0.40 * alpha), float(ray["w"]))
+		draw_line(Vector2.from_angle(a) * r1 * 0.65, Vector2.from_angle(a) * r1, Color(1.0, 1.0, 0.97, 0.35 * alpha), maxf(1.0, float(ray["w"]) * 0.4))
+	# 轮缘装饰：火舌刺 / 六臂冰晶
 	var w := 10.0 * (1.0 - k) + 2.0
 	for sp in spikes:
-		var a: float = float(sp["a"]) + r * 0.0035
-		var d := Vector2.from_angle(a)
+		var sa: float = float(sp["a"]) + r * 0.0035
+		var sd := Vector2.from_angle(sa)
+		var p := sd * r
 		var ln := float(sp["len"]) * (1.0 - 0.5 * k)
-		draw_line(d * r, d * r * (1.0 + ln), Color(color, alpha * 0.70), w * float(sp["w"]) * 3.2 + 1.0)
-		draw_line(d * r * (1.0 + ln * 0.35), d * r * (1.0 + ln * 0.8), Color(1.0, 0.97, 0.90, alpha * 0.45), 1.2)
+		if style == "frost":
+			var arm := (11.0 + 7.0 * float(sp["len"])) * (1.0 - 0.4 * k)
+			for j in 3:
+				var da := sa + PI / 6.0 + PI * float(j) / 3.0
+				var dv := Vector2.from_angle(da) * arm
+				draw_line(p - dv, p + dv, Color(0.90, 0.97, 1.0, alpha * 0.8), 1.6)
+			draw_circle(p, 2.2, Color(1.0, 1.0, 1.0, alpha * 0.9))
+		else:
+			draw_line(p, sd * r * (1.0 + ln), Color(color, alpha * 0.70), w * float(sp["w"]) * 3.2 + 1.0)
+			draw_line(sd * r * (1.0 + ln * 0.35), sd * r * (1.0 + ln * 0.8), Color(1.0, 0.97, 0.90, alpha * 0.45), 1.2)
+	# 三重冲击环
 	draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, alpha), w)
-	draw_arc(Vector2.ZERO, r * 0.96, 0.0, TAU, 56, Color(1, 0.92, 0.75, alpha * 0.7), 3.0)
+	draw_arc(Vector2.ZERO, r * 0.86, 0.0, TAU, 56, Color(1.0, 0.92, 0.75, alpha * 0.7), 3.0)
+	draw_arc(Vector2.ZERO, r * 1.08, 0.0, TAU, 56, Color(color, alpha * 0.35), 1.6)
+	# 环上流光
+	for d in dots:
+		var da: float = float(d["a"]) + r * 0.006 * float(d["sp"])
+		var dp := Vector2.from_angle(da) * r * (0.92 + 0.10 * float(d["sp"]))
+		draw_circle(dp, 2.2 + 1.6 * float(d["sp"]), Color(1.0, 0.96, 0.86, 0.75 * alpha))
+	# 中心余温
+	draw_circle(Vector2.ZERO, r * 0.5, Color(color, 0.06 * alpha))
 	draw_circle(Vector2.ZERO, r * 0.92, Color(color, 0.05 * (1.0 - k)))
