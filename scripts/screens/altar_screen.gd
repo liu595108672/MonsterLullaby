@@ -400,6 +400,27 @@ func _build_tree() -> void:
 	chart.activated.connect(_on_star_click)
 	chart.setup(tree_path)
 
+	# 右侧：本派简介与发展思路（三派的 intro / guide 写在 content.gd TREE 里）
+	var td: Dictionary = GameContent.TREE[tree_path]
+	var intro := _panel(Vector2(260, 456))
+	intro.position = Vector2(1016, 34)
+	content.add_child(intro)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 7)
+	intro.add_child(iv)
+	iv.add_child(UITheme.label(String(td["name"]) + " · " + String(td["motto"]), 15, Color(td["color"]).lightened(0.25)))
+	var itext := UITheme.label(String(td.get("intro", "")), 12, Color(0.80, 0.75, 0.66))
+	itext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	itext.custom_minimum_size = Vector2(232, 0)
+	iv.add_child(itext)
+	iv.add_child(UITheme.spacer(4))
+	iv.add_child(UITheme.label("发展思路", 13, Color("c8a24a")))
+	for line in td.get("guide", []):
+		var g := UITheme.label("· " + String(line), 12, Color(0.76, 0.71, 0.62))
+		g.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		g.custom_minimum_size = Vector2(232, 0)
+		iv.add_child(g)
+
 	# 底部详情条
 	var bar := _pad(_panel(Vector2(1000, 74)), 14)
 	bar.position = Vector2(18, 484)
