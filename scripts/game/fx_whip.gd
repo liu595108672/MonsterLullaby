@@ -56,12 +56,12 @@ func _draw() -> void:
 	# 外晕
 	for i in n:
 		var f := float(i) / float(n)
-		draw_line(pts[i], pts[i + 1], Color(color, 0.28 * fade), (13.0 - 9.0 * f))
+		draw_line(pts[i], pts[i + 1], Color(color, 0.28 * fade), (18.0 - 12.0 * f))
 	# 主体：从握柄到梢头由粗变细
 	for i in n:
 		var f := float(i) / float(n)
-		draw_line(pts[i], pts[i + 1], Color(color, 0.95 * fade), 7.5 - 5.5 * f)
-		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.92, 0.55 * fade), 1.8 - 1.0 * f)
+		draw_line(pts[i], pts[i + 1], Color(color, 0.95 * fade), 10.5 - 7.5 * f)
+		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.92, 0.55 * fade), 2.4 - 1.2 * f)
 	# 荆棘刺：每隔两节朝外侧挑一根
 	for i in range(2, n - 1, 2):
 		var f := float(i) / float(n)

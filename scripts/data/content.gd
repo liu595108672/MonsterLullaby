@@ -169,8 +169,8 @@ const WEAPONS := {
 		"name": "圣光射线", "kind": "beam",
 		"glyph": "耀", "color": Color("f3dfa8"), "icon": "",
 		"desc": "朝最近的敌人射出一道贯穿光线，一条线上的敌人全吃；3 级起同时射两道。",
-		"base": {"damage": 26.0, "cooldown": 2.40, "length": 460.0, "width": 30.0, "knock": 90.0},
-		"growth": {"damage": 9.0, "cooldown": -0.18, "length": 26.0, "width": 3.0, "knock": 10.0},
+		"base": {"damage": 26.0, "cooldown": 2.40, "length": 460.0, "width": 40.0, "knock": 90.0},
+		"growth": {"damage": 9.0, "cooldown": -0.18, "length": 26.0, "width": 4.0, "knock": 10.0},
 		"stat_text": {"damage": "伤害", "length": "射程", "width": "宽度", "cooldown": "冷却"},
 	},
 	"fireball": {

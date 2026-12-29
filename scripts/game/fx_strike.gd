@@ -122,10 +122,10 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.6))
 			draw_circle(Vector2.ZERO, radius * (0.35 + 0.65 * k), Color(0.0, 0.0, 0.0, 0.22))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			draw_line(head, back, Color(color, 0.50), 16.0)
-			draw_line(head, back, Color(1.0, 0.90, 0.66, 0.70), 7.0)
-			draw_circle(head, 16.0, Color(color, 0.92))
-			draw_circle(head, 9.0, Color(1.0, 0.95, 0.80))
+			draw_line(head, back, Color(color, 0.50), 24.0)
+			draw_line(head, back, Color(1.0, 0.90, 0.66, 0.70), 10.0)
+			draw_circle(head, 20.0, Color(color, 0.92))
+			draw_circle(head, 11.0, Color(1.0, 0.95, 0.80))
 		else:
 			var k2 := clampf(ta / maxf(fall, 0.01), 0.0, 1.0)
 			var a := 1.0 - k2 * 0.4

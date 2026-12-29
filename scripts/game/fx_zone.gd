@@ -16,6 +16,7 @@ var tick_timer := 0.0
 var seed_offset := 0.0
 var motes: Array = []   # 上升光点：{a 角度, rr 半径比例, ph 相位, sp 速度, r 尺寸}
 var wisps: Array = []   # 竖直光柱：{a 角度, ph 相位}
+var particles: CPUParticles2D = null
 
 
 func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_duration: float, p_tick: float, p_color: Color = Color("9cc4bd")) -> void:
@@ -31,6 +32,26 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_dura
 	for i in 10:
 		motes.append({"a": randf() * TAU, "rr": randf_range(0.2, 0.95), "ph": randf(), "sp": randf_range(0.22, 0.5), "r": randf_range(1.6, 3.4)})
 	wisps = [{"a": randf() * TAU, "ph": 0.0}, {"a": randf() * TAU, "ph": 0.4}, {"a": randf() * TAU, "ph": 0.75}]
+	# 持续粒子发射器：领域里不断飘出余烬 / 水泡（收尾前停止发射）
+	var pt := CPUParticles2D.new()
+	pt.amount = 14
+	pt.lifetime = 1.3
+	pt.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	pt.emission_sphere_radius = radius * 0.7
+	pt.direction = Vector2(0, -1)
+	pt.spread = 24.0
+	pt.gravity = Vector2(0, -46)
+	pt.initial_velocity_min = 10.0
+	pt.initial_velocity_max = 26.0
+	pt.scale_amount_min = 1.4
+	pt.scale_amount_max = 3.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(color.lightened(0.3), 0.9))
+	ramp.set_color(1, Color(color, 0.0))
+	pt.color_ramp = ramp
+	pt.emitting = true
+	add_child(pt)
+	particles = pt
 
 
 func _process(delta: float) -> void:
@@ -40,6 +61,8 @@ func _process(delta: float) -> void:
 		tick_timer += tick_interval
 		_tick()
 	queue_redraw()
+	if elapsed >= duration - 0.7 and particles != null:
+		particles.emitting = false
 	if elapsed >= duration:
 		queue_free()
 

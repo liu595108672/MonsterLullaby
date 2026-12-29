@@ -79,10 +79,10 @@ func _draw() -> void:
 		if kk < 0.0:
 			break
 		var pb := from.lerp(to, kk) - position + Vector2(0.0, -42.0 - sin(kk * PI) * height)
-		draw_circle(pb, 9.5 - 1.3 * float(i), Color(color, 0.36 - 0.05 * float(i)))
+		draw_circle(pb, 12.0 - 1.6 * float(i), Color(color, 0.36 - 0.05 * float(i)))
 	var flick := 1.0 + 0.12 * sin(t * 60.0)
-	draw_circle(c, 21.0 * flick, Color(color, 0.24))
-	draw_circle(c, 11.5, Color(color, 0.96))
+	draw_circle(c, 26.0 * flick, Color(color, 0.24))
+	draw_circle(c, 14.0, Color(color, 0.96))
 	draw_circle(c + Vector2(0.0, -2.0), 5.5, Color(1.0, 0.95, 0.76))
 	# 火舌
 	draw_circle(c + Vector2(-4.0, -13.0 * flick), 4.0, Color(color.lightened(0.2), 0.75))

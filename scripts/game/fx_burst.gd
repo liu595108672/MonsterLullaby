@@ -20,7 +20,25 @@ func setup(pos: Vector2, p_color: Color, p_radius: float, p_strong: bool = false
 	duration = 0.52 if strong else 0.38
 	z_index = 26
 	for i in 12:
-		rays.append({"a": TAU * float(i) / 12.0 + randf_range(-0.15, 0.15), "len": randf_range(0.6, 1.0), "w": randf_range(1.6, 3.4)})
+		rays.append({"a": TAU * float(i) / 12.0 + randf_range(-0.15, 0.15), "len": randf_range(0.6, 1.0), "w": randf_range(2.4, 4.8)})
+	# 一次性粒子爆裂：火花朝四面八方飞散（CPUParticles2D，爆完随本节点一起释放）
+	var pt := CPUParticles2D.new()
+	pt.amount = 30 if strong else 20
+	pt.lifetime = 0.55
+	pt.one_shot = true
+	pt.explosiveness = 1.0
+	pt.spread = 180.0
+	pt.gravity = Vector2.ZERO
+	pt.initial_velocity_min = 140.0
+	pt.initial_velocity_max = (420.0 if strong else 320.0)
+	pt.scale_amount_min = 1.6
+	pt.scale_amount_max = 4.2
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.98, 0.92, 1.0))
+	ramp.set_color(1, Color(color, 0.0))
+	pt.color_ramp = ramp
+	pt.emitting = true
+	add_child(pt)
 
 
 func _process(delta: float) -> void:
@@ -42,7 +60,7 @@ func _draw() -> void:
 	# 双重冲击环：外环快、内环亮
 	var e1 := 1.0 - pow(1.0 - minf(1.0, k / 0.55), 2.2)
 	var ring_a := radius * (0.25 + 0.95 * e1)
-	draw_arc(Vector2.ZERO, ring_a, 0.0, TAU, 48, Color(color, 0.8 * a), 5.0 * a + 1.0)
+	draw_arc(Vector2.ZERO, ring_a, 0.0, TAU, 48, Color(color, 0.8 * a), 8.0 * a + 1.5)
 	var e2 := 1.0 - pow(1.0 - minf(1.0, k / 0.80), 2.0)
 	var ring_b := radius * (0.15 + 0.72 * e2)
 	draw_arc(Vector2.ZERO, ring_b, 0.0, TAU, 48, Color(1.0, 1.0, 0.97, 0.65 * a), 2.0)

@@ -91,7 +91,7 @@ func _draw() -> void:
 	for g in 4:
 		var a0 := ang - dir * 0.30 * float(g)
 		var r := radius * (1.0 - 0.022 * float(g))
-		var w := 14.0 - 2.6 * float(g)
+		var w := 20.0 - 3.4 * float(g)
 		var alpha := fade * (0.95 - 0.19 * float(g))
 		_arc(a0, r, w, alpha)
 		_arc(a0 + PI, r, w, alpha)
