@@ -76,6 +76,9 @@ func _ready() -> void:
 				if not GameData.tree_unlocked.has(n["id"]):
 					GameData.tree_unlocked.append(n["id"])
 		GameData.relic_picks = ["bloodpact", "pendulum"]
+		for aid in GameContent.ACTIVE_SKILLS.keys():
+			if not GameData.actives_unlocked.has(aid):
+				GameData.actives_unlocked.append(String(aid))
 	if _gold >= 0:
 		GameData.gold = _gold
 	if _unlock != "":
