@@ -983,7 +983,7 @@ func collect_pickup(p: Pickup) -> void:
 		gain_xp(float(p.value))
 		Sfx.play("pickup", -14.0, 1.0 + minf(0.5, float(p.value) * 0.04), 0.05)
 	else:
-		var g := int(round(float(p.value) * player.gold_mult))
+		var g := int(round(float(p.value) * GameContent.COIN_REWARD_MULT * player.gold_mult))
 		gold_earned += g
 		Sfx.play("coin", -9.0, 1.0, 0.08)
 
