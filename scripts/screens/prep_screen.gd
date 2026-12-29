@@ -181,17 +181,21 @@ func _build() -> void:
 
 func _active_chip(aid: String) -> Button:
 	var d: Dictionary = GameContent.ACTIVE_SKILLS[aid]
+	var locked: bool = not GameData.active_unlocked(aid)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(45, 30)   # 8 个芯片排一行：8×45 + 7×3 = 381
+	b.custom_minimum_size = Vector2(45, 30)   # 11 个芯片排两行（6 + 5）
 	b.focus_mode = Control.FOCUS_NONE
-	b.text = "%s×%d" % [String(d["glyph"]), int(d["charges"])]
+	b.text = ("%s 锁" % String(d["glyph"])) if locked else ("%s×%d" % [String(d["glyph"]), int(d["charges"])])
 	b.add_theme_font_size_override("font_size", 13)
-	b.tooltip_text = "%s：%s" % [String(d["name"]), String(d["desc"])]
+	b.tooltip_text = ("%s：%s\n未解锁 · 圣坛「主动技」页 %d 魂晶买断" % [String(d["name"]), String(d["desc"]), int(d.get("unlock", 0))]) if locked else ("%s：%s" % [String(d["name"]), String(d["desc"])])
 	b.pressed.connect(func():
 		Sfx.play("ui", -6.0, 1.05)
 		var r := GameData.toggle_active(aid)
 		if r == "full":
 			_warn("最多携带 2 个主动技能，先取消一个")
+		elif r == "locked":
+			_warn("「%s」未解锁：去圣坛「主动技」页用 %d 魂晶买断" % [String(d["name"]), int(d.get("unlock", 0))])
+			Sfx.play("ui", -14.0, 0.8)
 		_refresh_selection()
 	)
 	active_chips[aid] = b
@@ -361,7 +365,8 @@ func _refresh_selection() -> void:
 		var ab: Button = active_chips[aid]
 		var aon: bool = GameData.active_equipped(String(aid))
 		var acol: Color = GameContent.ACTIVE_SKILLS[aid]["color"]
-		ab.add_theme_color_override("font_color", acol.lightened(0.35) if aon else Color(0.70, 0.65, 0.56))
+		var alk: bool = not GameData.active_unlocked(String(aid))
+		ab.add_theme_color_override("font_color", Color(0.52, 0.50, 0.47) if alk else (acol.lightened(0.35) if aon else Color(0.70, 0.65, 0.56)))
 		ab.add_theme_stylebox_override("normal", UITheme.panel(
 			Color(0.24, 0.19, 0.14, 1.0) if aon else Color(0.12, 0.11, 0.10, 0.95),
 			5, acol if aon else Color(0.34, 0.30, 0.25, 1.0), 2 if aon else 1))

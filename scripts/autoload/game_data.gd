@@ -14,6 +14,7 @@ var relic_slots: int = 1
 var tree_unlocked: Array = []    # 已点亮的星盘节点 id（点亮即永久生效）
 var heroes: Array = ["knight", "mage", "ranger"]   # 已解锁角色 id（无 unlock 字段的角色天生免费）
 var active_picks: Array = ["aegis", "heal"]        # 本局携带的主动技能（最多 2 个，槽1=Q 槽2=E）
+var actives_unlocked: Array = []                   # 已买断的强力主动技能 id（免费技能天生可用）
 var best_time: float = 0.0
 var runs: int = 0
 var wins: int = 0
@@ -73,6 +74,7 @@ func load_save() -> void:
 	tree_unlocked = cfg.get_value("save", "tree_unlocked", [])
 	heroes = cfg.get_value("save", "heroes", ["knight", "mage", "ranger"])
 	active_picks = cfg.get_value("save", "active_picks", ["aegis", "heal"])
+	actives_unlocked = cfg.get_value("save", "actives_unlocked", [])
 	# 旧版「每局装备 3 个」的字段已废弃，读档时直接忽略
 	runs = int(cfg.get_value("save", "runs", 0))
 	wins = int(cfg.get_value("save", "wins", 0))
@@ -94,6 +96,8 @@ func load_save() -> void:
 		heroes = ["knight", "mage", "ranger"]
 	if typeof(active_picks) != TYPE_ARRAY:
 		active_picks = ["aegis", "heal"]
+	if typeof(actives_unlocked) != TYPE_ARRAY:
+		actives_unlocked = []
 
 
 
@@ -108,6 +112,7 @@ func save_game() -> void:
 	cfg.set_value("save", "tree_unlocked", tree_unlocked)
 	cfg.set_value("save", "heroes", heroes)
 	cfg.set_value("save", "active_picks", active_picks)
+	cfg.set_value("save", "actives_unlocked", actives_unlocked)
 	cfg.set_value("save", "runs", runs)
 	cfg.set_value("save", "wins", wins)
 	cfg.set_value("save", "sfx_on", sfx_on)
@@ -247,6 +252,25 @@ func active_equipped(id: String) -> bool:
 
 
 ## 返回 "" 表示成功；"full" 已满 2 个；"none" 无效 id
+## 强力主动技能（带 unlock 字段）需在圣坛买断；已携带的不会被收回（ grandfather ）
+func active_unlocked(id: String) -> bool:
+	if not GameContent.ACTIVE_SKILLS.has(id):
+		return false
+	return not GameContent.ACTIVE_SKILLS[id].has("unlock") or actives_unlocked.has(id)
+
+
+func buy_active(id: String) -> bool:
+	if not GameContent.ACTIVE_SKILLS.has(id) or active_unlocked(id):
+		return false
+	var cost := int(GameContent.ACTIVE_SKILLS[id]["unlock"])
+	if gold < cost:
+		return false
+	gold -= cost
+	actives_unlocked.append(id)
+	save_game()
+	return true
+
+
 func toggle_active(id: String) -> String:
 	if not GameContent.ACTIVE_SKILLS.has(id):
 		return "none"
@@ -254,6 +278,8 @@ func toggle_active(id: String) -> String:
 		active_picks.erase(id)
 		save_game()
 		return ""
+	if not active_unlocked(id):
+		return "locked"
 	if active_picks.size() >= 2:
 		return "full"
 	active_picks.append(id)
@@ -329,6 +355,9 @@ func _debug_fill() -> void:
 	for hid in GameContent.HEROES.keys():
 		if not heroes.has(hid):
 			heroes.append(String(hid))
+	for aid in GameContent.ACTIVE_SKILLS.keys():
+		if not actives_unlocked.has(aid):
+			actives_unlocked.append(String(aid))
 
 
 ## 开 / 关调试模式：开启前先把手上的存档备份，关闭时原样还回去（调试期间的进度不落盘）

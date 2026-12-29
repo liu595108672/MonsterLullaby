@@ -240,23 +240,25 @@ const ACTIVE_SKILLS := {
 		"desc": "立刻回复 45% 最大生命。"},
 	"dash": {"name": "疾风步", "glyph": "疾", "color": Color("9cc4bd"), "charges": 2,
 		"desc": "朝移动方向瞬移 240 像素，途中 0.8 秒无敌——突围专用。"},
-	"freeze": {"name": "时之禁锢", "glyph": "禁", "color": Color("9d86cc"), "charges": 1,
+	"freeze": {"name": "时之禁锢", "glyph": "禁", "color": Color("9d86cc"), "charges": 1, "unlock": 120,
 		"desc": "全场敌人减速 70%，持续 5 秒。"},
 	"shockwave": {"name": "震退新星", "glyph": "震", "color": Color("d08055"), "charges": 2,
 		"desc": "炸开 360 范围冲击，伤害并大幅击退周围敌人。"},
-	"judgment": {"name": "天罚", "glyph": "罚", "color": Color("f0d79a"), "charges": 1,
+	"judgment": {"name": "天罚", "glyph": "罚", "color": Color("f0d79a"), "charges": 1, "unlock": 240,
 		"desc": "审判 480 范围内所有敌人：高额伤害与击退。"},
 	# ---- 进攻型
-	"rage":   {"name": "狂化", "glyph": "狂", "color": Color("d9604c"), "charges": 1,
+	"rage":   {"name": "狂化", "glyph": "狂", "color": Color("d9604c"), "charges": 1, "unlock": 150,
 		"desc": "6 秒内攻击速度翻倍、伤害 +30%、移速 +15%——把场子清干净。"},
-	"storm":  {"name": "雷暴", "glyph": "暴", "color": Color("a9b8d8"), "charges": 1,
+	"storm":  {"name": "雷暴", "glyph": "暴", "color": Color("a9b8d8"), "charges": 1, "unlock": 180,
 		"desc": "4 秒内在身边接连劈下 8 道落雷，每道都砸进怪堆。"},
 	# ---- 清场型（固定大额伤害，不吃武器加成，保底清杂兵）
-	"purge":   {"name": "湮灭领域", "glyph": "湮", "color": Color("c9d6f0"), "charges": 1,
+	# 带 "unlock" 字段的强力技能需在圣坛「主动技」页用魂晶买断（一次解锁永久可用）；
+	# 主动技能 11 个里锁 7 个、免费 4 个基础保命技，比例约 2/3
+	"purge":   {"name": "湮灭领域", "glyph": "湮", "color": Color("c9d6f0"), "charges": 1, "unlock": 300,
 		"desc": "湮灭身周 380 范围：400 点固定伤害清空杂兵，精英亦受重创。"},
-	"cannon":  {"name": "破军光炮", "glyph": "炮", "color": Color("f3dfa8"), "charges": 2,
+	"cannon":  {"name": "破军光炮", "glyph": "炮", "color": Color("f3dfa8"), "charges": 2, "unlock": 220,
 		"desc": "朝面朝方向轰出 620 长的贯穿光炮，直线上敌人受 320 点固定伤害。"},
-	"execute": {"name": "处决", "glyph": "决", "color": Color("b8554e"), "charges": 1,
+	"execute": {"name": "处决", "glyph": "决", "color": Color("b8554e"), "charges": 1, "unlock": 360,
 		"desc": "处决身周 190 范围内的所有敌人——精英也难逃一死（BOSS 除外）。"},
 }
 

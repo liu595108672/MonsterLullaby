@@ -21,6 +21,7 @@ var path_counts: Dictionary = {}
 const TAB_DEFS := [
 	["meta", "圣 坛"],
 	["relic", "遗 物"],
+	["active", "主动技"],
 	["tree", "技能树"],
 ]
 
@@ -120,6 +121,9 @@ func _refresh() -> void:
 		"relic":
 			sub.text = "遗物买断后可携带出征，默认 %d 个携带位" % GameData.relic_slots
 			_build_relic()
+		"active":
+			sub.text = "强力主动技能用魂晶买断，一次解锁永久可用；备战页选 2 个出征"
+			_build_active()
 		"tree":
 			sub.text = "点亮即永久生效，不限数量；但要先点亮它连着的父节点"
 			_build_tree()
@@ -282,6 +286,82 @@ func _relic_row(id: String) -> Control:
 			else:
 				Sfx.play("ui", -10.0, 1.05)
 			_switch("relic")
+		)
+	v2.add_child(btn)
+	return _pad(panel, 14)
+
+
+# ------------------------------------------------------------------ 主动技解锁页
+func _build_active() -> void:
+	var holder := VBoxContainer.new()
+	holder.position = Vector2(40, 4)
+	holder.add_theme_constant_override("separation", 12)
+	content.add_child(holder)
+	grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 12)
+	holder.add_child(grid)
+	# 只列需要买断的强力技能（免费的基础保命技不进这个页）
+	for id in GameContent.ACTIVE_SKILLS.keys():
+		if GameContent.ACTIVE_SKILLS[id].has("unlock"):
+			grid.add_child(_active_unlock_row(String(id)))
+	var total := 0
+	var owned := 0
+	for id in GameContent.ACTIVE_SKILLS.keys():
+		if GameContent.ACTIVE_SKILLS[id].has("unlock"):
+			total += 1
+			if GameData.actives_unlocked.has(id):
+				owned += 1
+	var tip := UITheme.label("强力技能解锁进度  %d / %d  ·  解锁后到备战页勾选携带（Q / E 释放）" % [owned, total], 14, Color(0.70, 0.64, 0.54))
+	holder.add_child(tip)
+
+
+func _active_unlock_row(id: String) -> Control:
+	var d: Dictionary = GameContent.ACTIVE_SKILLS[id]
+	var owned: bool = GameData.actives_unlocked.has(id)
+	var cost := int(d["unlock"])
+	var col: Color = d["color"]
+
+	var panel := _panel(Vector2(560, 108))
+	if owned:
+		panel.add_theme_stylebox_override("panel", UITheme.panel(Color(0.14, 0.12, 0.095, 0.98), 7, col, 2))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	panel.add_child(h)
+
+	var icon := UITheme.glyph_icon(String(d["glyph"]), col, 56)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(icon)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	var tag := "已解锁" if owned else "未解锁"
+	v.add_child(UITheme.label(String(d["name"]) + "   " + tag + "   每局 %d 次" % int(d["charges"]), 19, Color(0.96, 0.91, 0.81)))
+	v.add_child(UITheme.label(String(d["desc"]), 13, Color(0.74, 0.69, 0.60)))
+
+	var v2 := VBoxContainer.new()
+	v2.alignment = BoxContainer.ALIGNMENT_CENTER
+	v2.add_theme_constant_override("separation", 4)
+	h.add_child(v2)
+	var price := UITheme.label("已解锁" if owned else "%d 魂晶" % cost, 15, Color("d9b45a") if not owned else Color(0.62, 0.57, 0.48))
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v2.add_child(price)
+
+	var btn := UITheme.button("买断" if not owned else "已解锁", 16)
+	btn.custom_minimum_size = Vector2(96, 36)
+	if owned:
+		btn.disabled = true
+	else:
+		btn.disabled = GameData.gold < cost
+		btn.pressed.connect(func():
+			if GameData.buy_active(id):
+				Sfx.play("levelup", -6.0, 1.1, 0.03)
+				_switch("active")
+			else:
+				Sfx.play("ui", -14.0, 0.8)
 		)
 	v2.add_child(btn)
 	return _pad(panel, 14)
