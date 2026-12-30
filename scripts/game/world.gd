@@ -17,6 +17,7 @@ var camera: Camera2D
 var hud: HUD
 var levelup: LevelUpOverlay
 var pause_ui: PauseOverlay
+var touch_controls: TouchControls
 var bg_layer: CanvasLayer
 var bg_rect: TextureRect
 var bg_fallback: ColorRect
@@ -245,7 +246,7 @@ func _build_camera() -> void:
 	camera.make_current()
 
 	dust = CPUParticles2D.new()
-	dust.amount = 18
+	dust.amount = maxi(1, int(18.0 * GameData.fx_scale))
 	dust.lifetime = 7.0
 	dust.preprocess = 4.0
 	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
@@ -266,6 +267,10 @@ func _build_ui() -> void:
 	ui_layer.layer = 10
 	ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(ui_layer)
+
+	# 虚拟摇杆垫在最底层（后加的 HUD 按钮优先收输入，摇杆吃剩余的全部触摸）
+	touch_controls = TouchControls.new()
+	ui_layer.add_child(touch_controls)
 
 	hud = HUD.new()
 	hud.world = self
@@ -297,8 +302,8 @@ func _process(delta: float) -> void:
 	text_timer += delta
 	if text_timer >= 0.1:
 		text_timer = 0.0
-		text_budget = 10
-		shard_budget = 16
+		text_budget = maxi(1, int(10.0 * GameData.fx_scale))
+		shard_budget = maxi(1, int(16.0 * GameData.fx_scale))
 	say_cd = maxf(0.0, say_cd - delta)
 	active_cd = maxf(0.0, active_cd - delta)
 	_update_hero_skills(delta)
@@ -1746,6 +1751,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("active_2"):
 			use_active(1)
 			get_viewport().set_input_as_handled()
+
+
+## 玩家读取虚拟摇杆方向（触屏/鼠标拖动；无摇杆输入时 player 回退键盘）
+func touch_dir() -> Vector2:
+	return touch_controls.joy if touch_controls != null else Vector2.ZERO
 
 
 func toggle_pause(on: bool) -> void:

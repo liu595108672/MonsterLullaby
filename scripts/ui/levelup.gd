@@ -47,7 +47,8 @@ func _ready() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(row)
 
-	var hint := UITheme.label("按 1 / 2 / 3 或点击卡牌选择", 16, Color(0.70, 0.65, 0.55))
+	var hint_text := "点击卡牌选择强化" if UITheme.touch_mode else "按 1 / 2 / 3 或点击卡牌选择"
+	var hint := UITheme.label(hint_text, 16, Color(0.70, 0.65, 0.55))
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.position = Vector2(-300, -60)
 	hint.custom_minimum_size = Vector2(600, 0)

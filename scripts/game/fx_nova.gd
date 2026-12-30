@@ -45,7 +45,7 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_spee
 	# 起爆粒子：一圈火花从中心炸出去
 	var pt := CPUParticles2D.new()
 	pt.material = GameContent.fx_material()
-	pt.amount = 38
+	pt.amount = maxi(1, int(38.0 * GameData.fx_scale))
 	pt.lifetime = 0.55
 	pt.one_shot = true
 	pt.explosiveness = 1.0

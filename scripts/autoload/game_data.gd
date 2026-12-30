@@ -33,8 +33,13 @@ var hero_id: String = "knight"
 var map_id: String = "dungeon"
 var last_result: Dictionary = {}
 
+var is_touch := false              # 触屏设备（手机浏览器）：显示摇杆、精简键位提示
+var fx_scale := 1.0                # 特效数量系数：触屏设备降档保帧率
+
 
 func _ready() -> void:
+	is_touch = DisplayServer.is_touchscreen_available()
+	fx_scale = 0.55 if is_touch else 1.0
 	_setup_input()
 	load_save()
 	if OS.get_cmdline_args().has("--endless"):

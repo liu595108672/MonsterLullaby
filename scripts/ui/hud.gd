@@ -164,6 +164,17 @@ func _build() -> void:
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(gold_label)
 
+	# ---------------- 右上：暂停按钮（手机触屏的主入口；桌面也能点，键盘 ESC 不变）
+	var pause_btn := Button.new()
+	pause_btn.text = "II"
+	pause_btn.custom_minimum_size = Vector2(48, 48)
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_btn.position = Vector2(-72, 88)
+	pause_btn.pressed.connect(_on_pause_pressed)
+	add_child(pause_btn)
+
 	# ---------------- 底部：经验条
 	var bottom := Control.new()
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -182,10 +193,14 @@ func _build() -> void:
 	xp_bar.value = 0
 	bottom.add_child(xp_bar)
 
-	# ---------------- 左下：主动技能（Q / E，次数有限）
+	# ---------------- 主动技能（桌面左下贴 Q/E 键位；触屏移到右下放大成按钮，左手移动右手施法）
 	active_row = HBoxContainer.new()
-	active_row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	active_row.position = Vector2(26, -84)
+	if UITheme.touch_mode:
+		active_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		active_row.position = Vector2(-216, -104)
+	else:
+		active_row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		active_row.position = Vector2(26, -84)
 	active_row.add_theme_constant_override("separation", 10)
 	active_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(active_row)
@@ -317,32 +332,59 @@ func set_active(slots: Array) -> void:
 	for c in active_row.get_children():
 		c.queue_free()
 	active_panels.clear()
-	for s in slots:
+	var touch := UITheme.touch_mode
+	for i in slots.size():
+		var s: Dictionary = slots[i]
 		var col: Color = s["color"]
 		var ch := int(s["charges"])
 		var spent := ch <= 0
-		var holder := Panel.new()
-		holder.custom_minimum_size = Vector2(84, 44)
-		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_theme_stylebox_override("panel", UITheme.panel(
+		# 槽位做成按钮：点击/触摸 = 释放该技能（与键盘 Q/E 同路径），样式沿用原面板
+		var holder := Button.new()
+		holder.custom_minimum_size = Vector2(96, 84) if touch else Vector2(84, 44)
+		holder.focus_mode = Control.FOCUS_NONE
+		holder.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sb := UITheme.panel(
 			Color(0.10, 0.09, 0.08, 0.86), 6,
-			Color(col, 0.65) if not spent else Color(col, 0.22), 2))
+			Color(col, 0.65) if not spent else Color(col, 0.22), 2)
+		holder.add_theme_stylebox_override("normal", sb)
+		holder.add_theme_stylebox_override("hover", sb.duplicate())
+		holder.add_theme_stylebox_override("pressed", sb.duplicate())
 		if spent:
 			holder.modulate = Color(1, 1, 1, 0.45)
-		var key := UITheme.label(String(s["key"]), 12, Color(0.78, 0.72, 0.60))
-		key.position = Vector2(7, 2)
-		holder.add_child(key)
-		var g := UITheme.label(String(s["glyph"]), 21, col.lightened(0.35) if not spent else Color(0.55, 0.53, 0.50))
-		g.position = Vector2(9, 13)
+		if not touch:
+			# 键位角标仅桌面显示（触屏没有 Q/E）
+			var key := UITheme.label(String(s["key"]), 12, Color(0.78, 0.72, 0.60))
+			key.position = Vector2(7, 2)
+			holder.add_child(key)
+		var g := UITheme.label(String(s["glyph"]), 32 if touch else 21, col.lightened(0.35) if not spent else Color(0.55, 0.53, 0.50))
+		g.position = Vector2(12, 18) if touch else Vector2(9, 13)
 		holder.add_child(g)
-		var cnt := UITheme.label("×%d" % ch, 13, Color(0.95, 0.90, 0.80) if not spent else Color(0.5, 0.48, 0.45))
-		cnt.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-		cnt.position = Vector2(-34, 2)
-		cnt.custom_minimum_size = Vector2(28, 16)
+		var cnt := UITheme.label("×%d" % ch, 15 if touch else 13, Color(0.95, 0.90, 0.80) if not spent else Color(0.5, 0.48, 0.45))
+		if touch:
+			cnt.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			cnt.position = Vector2(-44, -28)
+			cnt.custom_minimum_size = Vector2(36, 18)
+		else:
+			cnt.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+			cnt.position = Vector2(-34, 2)
+			cnt.custom_minimum_size = Vector2(28, 16)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		holder.add_child(cnt)
+		holder.pressed.connect(_on_active_pressed.bind(i))
 		active_row.add_child(holder)
 		active_panels.append(holder)
+
+
+## 点击/触摸主动技槽位 = 释放该技能（use_active 内部自判状态与次数）
+func _on_active_pressed(slot: int) -> void:
+	if world != null:
+		world.use_active(slot)
+
+
+## 暂停按钮
+func _on_pause_pressed() -> void:
+	if world != null:
+		world.toggle_pause(true)
 
 
 func set_passives(chips: Array) -> void:
@@ -409,7 +451,7 @@ func flash_hurt() -> void:
 func flash_active(slot: int, fail: bool = false) -> void:
 	if slot < 0 or slot >= active_panels.size():
 		return
-	var p: Panel = active_panels[slot]
+	var p: Control = active_panels[slot]
 	if not is_instance_valid(p):
 		return
 	var base := p.modulate

@@ -215,8 +215,13 @@ func _physics_process(delta: float) -> void:
 	elif bool(world.get("autoplay")):
 		dir = world.autopilot_dir()
 	else:
-		dir.x = Input.get_axis("move_left", "move_right")
-		dir.y = Input.get_axis("move_up", "move_down")
+		# 触屏/鼠标虚拟摇杆优先，无摇杆输入时回退键盘
+		var td: Vector2 = world.touch_dir() if world.has_method("touch_dir") else Vector2.ZERO
+		if td.length_squared() > 0.01:
+			dir = td
+		else:
+			dir.x = Input.get_axis("move_left", "move_right")
+			dir.y = Input.get_axis("move_up", "move_down")
 	moving = dir.length_squared() > 0.01
 	if moving:
 		dir = dir.normalized()

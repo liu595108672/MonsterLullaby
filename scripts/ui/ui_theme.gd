@@ -14,6 +14,8 @@ const PANEL_BG := Color(0.115, 0.098, 0.090, 0.94)
 
 static var _theme: Theme = null
 static var _font: Font = null
+static var _touch_checked := false
+static var touch_mode := false     # 触屏设备：按钮加大触控目标、界面隐藏键盘提示（首次 theme() 时探测）
 
 
 static func font() -> Font:
@@ -30,6 +32,9 @@ static func font() -> Font:
 
 
 static func theme() -> Theme:
+	if not _touch_checked:
+		_touch_checked = true
+		touch_mode = DisplayServer.is_touchscreen_available()
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
@@ -37,27 +42,28 @@ static func theme() -> Theme:
 	t.default_font = f
 	t.default_font_size = 20
 
-	# ---- 按钮
+	# ---- 按钮（触屏设备上下边距加大，触控目标更好按）
+	var bm := 13 if touch_mode else 9
 	var normal := panel(Color(0.145, 0.120, 0.105, 0.96), 5, Color(0.45, 0.38, 0.28, 1.0), 2)
 	normal.content_margin_left = 18
 	normal.content_margin_right = 18
-	normal.content_margin_top = 9
-	normal.content_margin_bottom = 9
+	normal.content_margin_top = bm
+	normal.content_margin_bottom = bm
 	var hover := panel(Color(0.22, 0.176, 0.13, 0.98), 5, GOLD, 2)
 	hover.content_margin_left = 18
 	hover.content_margin_right = 18
-	hover.content_margin_top = 9
-	hover.content_margin_bottom = 9
+	hover.content_margin_top = bm
+	hover.content_margin_bottom = bm
 	var pressed := panel(Color(0.10, 0.085, 0.075, 1.0), 5, GOLD_BRIGHT, 2)
 	pressed.content_margin_left = 18
 	pressed.content_margin_right = 18
-	pressed.content_margin_top = 9
-	pressed.content_margin_bottom = 9
+	pressed.content_margin_top = bm
+	pressed.content_margin_bottom = bm
 	var disabled := panel(Color(0.10, 0.09, 0.085, 0.8), 5, Color(0.28, 0.25, 0.22, 1.0), 2)
 	disabled.content_margin_left = 18
 	disabled.content_margin_right = 18
-	disabled.content_margin_top = 9
-	disabled.content_margin_bottom = 9
+	disabled.content_margin_top = bm
+	disabled.content_margin_bottom = bm
 
 	t.set_stylebox("normal", "Button", normal)
 	t.set_stylebox("hover", "Button", hover)
