@@ -7,6 +7,34 @@ const RUN_TIME := 300.0      # 一局时长（秒），到点刷 Boss，击杀 B
 const WEAPON_SLOTS := 6      # 最多携带武器数
 const COIN_REWARD_MULT := 2.0  # 魂晶拾取收益倍率（v0.14.1：单局奖励翻倍）
 
+# ---------------------------------------------------------------- 无尽模式
+# 每 ENDLESS_WAVE_TIME 秒推进一波，每座地牢 ENDLESS_STAGE_WAVES 波，三座地牢轮转循环。
+# 波次事件：每座地牢第 5 波刷 2 只精英；第 10 波刷 3 只精英 + BOSS。
+const ENDLESS_WAVE_TIME := 20.0
+const ENDLESS_STAGE_WAVES := 10
+const ENDLESS_STAGE_MAPS := ["dungeon", "grave", "abyss"]
+# 增强模型（波次 w 从 1 开始，x = w - 1）：
+#   血量倍率 = 1 + FLAT*x + POW*x^1.5 + STAGE_STEP*地牢序号（每 10 波 +18%，换场即变硬）
+#   BOSS / 精英在无尽里按 BOSS_HP_MULT / ELITE_HP_MULT 打折：普通模式的 BOSS 是按 5 分钟终局
+#   （lv22+）设计的，而无尽第 10 波（3 分钟）玩家还只有 lv14 左右，不打折根本打不动
+#   移速倍率 = 1 + SPEED_STEP*x（封顶 +25%）
+#   刷怪间隔 0.72 → INTERVAL_MIN 秒（RAMP_WAVES 波压满）；每波只数 2 → BATCH_MAX（每波 +BATCH_STEP）
+#   普通怪同屏上限 150 → CAP_MAX（每波 +CAP_STEP）
+const ENDLESS_HP_FLAT := 0.06
+const ENDLESS_HP_POW := 0.0028
+const ENDLESS_STAGE_STEP := 0.18
+const ENDLESS_BOSS_HP_MULT := 0.55
+const ENDLESS_ELITE_HP_MULT := 0.8
+const ENDLESS_SPEED_STEP := 0.006
+const ENDLESS_SPEED_CAP := 0.25
+const ENDLESS_SPAWN_INTERVAL_MIN := 0.30
+const ENDLESS_SPAWN_RAMP_WAVES := 45.0
+const ENDLESS_BATCH_STEP := 0.24
+const ENDLESS_BATCH_MAX := 10
+const ENDLESS_CAP_BASE := 150
+const ENDLESS_CAP_STEP := 2
+const ENDLESS_CAP_MAX := 220
+
 # ---------------------------------------------------------------- 角色
 const HEROES := {
 	"knight": {
@@ -698,6 +726,57 @@ static func weapon_stats(id: String, lv: int) -> Dictionary:
 
 static func weapon_level_cap() -> int:
 	return 5
+
+
+# ---------------------------------------------------------------- 无尽模式折算
+## 当前波次所在地牢的轮次序号（0 起，每 10 波 +1，不取模——用于难度叠加）
+static func endless_stage(wave: int) -> int:
+	return int((maxi(wave, 1) - 1) / ENDLESS_STAGE_WAVES)
+
+
+## 当前波次的地牢 id（三座地牢循环）
+static func endless_map_id(wave: int) -> String:
+	var stage := endless_stage(wave)
+	return String(ENDLESS_STAGE_MAPS[stage % ENDLESS_STAGE_MAPS.size()])
+
+
+## 当前波次是不是循环后的第几轮（0 = 第一轮 1–30 波）
+static func endless_cycle(wave: int) -> int:
+	return endless_stage(wave) / ENDLESS_STAGE_MAPS.size()
+
+
+## 本波事件："boss" = 3 精英 + BOSS；"elite" = 2 精英；"" = 普通波
+static func endless_event(wave: int) -> String:
+	var w := maxi(wave, 1)
+	if w % ENDLESS_STAGE_WAVES == 0:
+		return "boss"
+	if w % ENDLESS_STAGE_WAVES == 5:
+		return "elite"
+	return ""
+
+
+static func endless_hp_mult(wave: int) -> float:
+	var x := float(maxi(wave, 1) - 1)
+	var stage := float(endless_stage(wave))
+	return 1.0 + ENDLESS_HP_FLAT * x + ENDLESS_HP_POW * pow(x, 1.5) + ENDLESS_STAGE_STEP * stage
+
+
+static func endless_speed_mult(wave: int) -> float:
+	return 1.0 + minf(ENDLESS_SPEED_CAP, ENDLESS_SPEED_STEP * float(maxi(wave, 1) - 1))
+
+
+static func endless_spawn_interval(wave: int) -> float:
+	var p := clampf(float(maxi(wave, 1) - 1) / ENDLESS_SPAWN_RAMP_WAVES, 0.0, 1.0)
+	return lerpf(0.72, ENDLESS_SPAWN_INTERVAL_MIN, p)
+
+
+static func endless_batch(wave: int) -> int:
+	return mini(ENDLESS_BATCH_MAX, 2 + int(float(maxi(wave, 1) - 1) * ENDLESS_BATCH_STEP))
+
+
+static func endless_cap(wave: int) -> int:
+	return mini(ENDLESS_CAP_MAX, ENDLESS_CAP_BASE + ENDLESS_CAP_STEP * maxi(wave - 1, 0))
+
 
 static func shorten(v: float) -> String:
 	if abs(v - round(v)) < 0.05:

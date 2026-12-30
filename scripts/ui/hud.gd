@@ -250,6 +250,14 @@ func set_stats(elapsed: float, run_time: float, kills: int, gold: int) -> void:
 	gold_label.text = "魂晶 %d" % gold
 
 
+## 无尽模式：计时器下面显示「第 N 波 · 当前地牢」
+func set_endless_stats(elapsed: float, wave: int, kills: int, gold: int, stage_name: String) -> void:
+	time_label.text = UITheme.format_time(elapsed)
+	time_sub.text = "第 %d 波 · %s" % [wave, stage_name]
+	kills_label.text = "击杀 %d" % kills
+	gold_label.text = "魂晶 %d" % gold
+
+
 func set_kills(k: int) -> void:
 	kills_label.text = "击杀 %d" % k
 

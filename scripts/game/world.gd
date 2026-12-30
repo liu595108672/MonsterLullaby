@@ -20,6 +20,7 @@ var pause_ui: PauseOverlay
 var bg_layer: CanvasLayer
 var bg_rect: TextureRect
 var bg_fallback: ColorRect
+var bg_tint: ColorRect
 var bg_tex_size := Vector2(512, 512)
 var fx_root: Node2D
 var ui_layer: CanvasLayer
@@ -45,6 +46,12 @@ var boss_spawned := false
 var boss_defeated := false
 var elite_timer := 60.0
 var spawn_timer := 0.9
+# ---- 无尽模式：波次推进、地牢轮转、波次事件
+var endless := false
+var wave := 1
+var _stage_idx := -1
+var _start_wave := 1
+var _cap_override := -1
 
 var hp_mult := 1.0
 var speed_mult := 1.0
@@ -121,10 +128,21 @@ func _ready() -> void:
 		elif a == "--stand":
 			_test_stand = true
 		elif a.begins_with("--cap="):
-			max_enemies = maxi(0, int(a.split("=")[1]))
+			_cap_override = maxi(0, int(a.split("=")[1]))
+			max_enemies = _cap_override
 		elif a.begins_with("--passives="):
 			for x in a.split("=")[1].split(","):
 				_test_passives.append(String(x))
+		elif a.begins_with("--startwave="):
+			_start_wave = maxi(1, int(a.split("=")[1]))
+
+	endless = GameData.mode == "endless" or OS.get_cmdline_args().has("--endless")
+	if endless:
+		wave = maxi(1, _start_wave)
+		elapsed = float(wave - 1) * GameContent.ENDLESS_WAVE_TIME
+		map_id = GameContent.endless_map_id(wave)
+		map_data = GameContent.MAPS[map_id]
+		_stage_idx = GameContent.endless_stage(wave)
 
 	_build_background()
 	_build_player()
@@ -158,6 +176,10 @@ func _ready() -> void:
 		for sd in GameContent.HERO_SKILLS.get(hero_id, []):
 			player.skills[String(sd["id"])] = 1
 		player.recalc()
+	# 测试用 --startwave=N：直接从第 N 波开打（若该波是事件波，立刻触发精英/BOSS 波）
+	if endless and _start_wave > 1:
+		_update_difficulty()
+		_on_wave_start(wave)
 
 
 func _grant_collector() -> void:
@@ -186,11 +208,11 @@ func _build_background() -> void:
 			bg_tex_size = bg_rect.texture.get_size()
 		bg_layer.add_child(bg_rect)
 
-	var tint := ColorRect.new()
-	tint.color = map_data["overlay"]
-	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg_layer.add_child(tint)
+	bg_tint = ColorRect.new()
+	bg_tint.color = map_data["overlay"]
+	bg_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg_layer.add_child(bg_tint)
 
 	var vig := ColorRect.new()
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -287,6 +309,8 @@ func _process(delta: float) -> void:
 
 	elapsed += delta
 	_update_difficulty()
+	if endless:
+		_update_endless_wave()
 	_update_spawner(delta)
 	_update_camera(delta, false)
 	_update_background()
@@ -295,22 +319,34 @@ func _process(delta: float) -> void:
 
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
-	hud.set_stats(elapsed, run_time, kills, gold_earned)
+	_hud_stats()
 	hud.set_weapons(_weapon_hud())
 	hud.set_passives(player.passive_chips())
-	if boss != null and is_instance_valid(boss):
-		hud.set_boss(boss.hp / maxf(boss.max_hp, 1.0), String(boss.data["name"]))
-	elif boss_spawned and boss == null:
-		hud.set_boss(-1.0, "")
-
-	if not boss_spawned and elapsed >= run_time:
-		_spawn_boss()
+	if endless:
+		var lb := _living_boss()
+		if lb != null:
+			hud.set_boss(lb.hp / maxf(lb.max_hp, 1.0), String(lb.data["name"]))
+		else:
+			hud.set_boss(-1.0, "")
+	else:
+		if boss != null and is_instance_valid(boss):
+			hud.set_boss(boss.hp / maxf(boss.max_hp, 1.0), String(boss.data["name"]))
+		elif boss_spawned and boss == null:
+			hud.set_boss(-1.0, "")
+		if not boss_spawned and elapsed >= run_time:
+			_spawn_boss()
 
 	if shake > 0.0:
 		shake = maxf(0.0, shake - 34.0 * delta)
 
 	if autoplay:
 		_autoplay_tick(delta)
+		# 低血时把主动技能当保命用（真实玩家不会把圣盾/圣疗攒到死）
+		if player.hp < player.max_hp * 0.42:
+			if int(active_charges[0]) > 0:
+				use_active(0)
+			elif int(active_charges[1]) > 0:
+				use_active(1)
 	# --actives：开局依次把两个槽位的主动技能各放一次（验收用）
 	if _test_actives and elapsed > 1.2:
 		_test_actives = false
@@ -413,6 +449,17 @@ func _separate() -> void:
 
 
 func _update_difficulty() -> void:
+	if endless:
+		var w := int(elapsed / GameContent.ENDLESS_WAVE_TIME) + 1
+		var stage := GameContent.endless_stage(w)
+		if stage != _stage_idx:
+			_apply_stage(GameContent.endless_map_id(w), stage)
+		hp_mult = GameContent.endless_hp_mult(w)
+		speed_mult = GameContent.endless_speed_mult(w)
+		spawn_interval = GameContent.endless_spawn_interval(w)
+		if _cap_override < 0:
+			max_enemies = GameContent.endless_cap(w)
+		return
 	var t := clampf(elapsed, 0.0, run_time)
 	var p := t / run_time
 	# 血量按实际分钟推进：5 分钟一局的前 5 分钟与旧 8 分钟版完全一致（终盘 2.62×）
@@ -420,6 +467,101 @@ func _update_difficulty() -> void:
 	hp_mult = (1.0 + minutes * 0.28 + pow(minutes, 1.7) * 0.014) * float(map_data["hp_mult"])
 	speed_mult = 1.0 + p * 0.16
 	spawn_interval = lerpf(0.72, 0.36, p)
+
+
+## 无尽模式：换场——切换地牢（怪物池 / 地面贴图 / 色调）并发换场公告
+func _apply_stage(mid: String, stage: int) -> void:
+	_stage_idx = stage
+	map_id = mid
+	map_data = GameContent.MAPS[mid]
+	if bg_fallback != null:
+		bg_fallback.color = map_data.get("base", Color("221c19"))
+	if bg_rect != null:
+		var path := GameContent.sprite_path(String(map_data["bg"]) + "_tile")
+		if ResourceLoader.exists(path):
+			var tex = load(path)
+			if tex != null:
+				bg_rect.texture = tex
+				bg_tex_size = tex.get_size()
+	if bg_tint != null:
+		bg_tint.color = map_data["overlay"]
+	if elapsed > 0.01 and hud != null:
+		var cyc := int(stage / GameContent.ENDLESS_STAGE_MAPS.size())
+		var nm := String(map_data["name"])
+		if cyc > 0:
+			nm = "第 %d 轮 · %s" % [cyc + 1, nm]
+		hud.show_banner(nm, String(map_data["desc"]), 3.0)
+		Sfx.play("levelup", -6.0, 0.9, 0.04)
+
+
+func _stage_label() -> String:
+	var cyc := int(_stage_idx / GameContent.ENDLESS_STAGE_MAPS.size())
+	var nm := String(map_data["name"])
+	if cyc > 0:
+		return "第 %d 轮·%s" % [cyc + 1, nm]
+	return nm
+
+
+func _update_endless_wave() -> void:
+	var w := int(elapsed / GameContent.ENDLESS_WAVE_TIME) + 1
+	while wave < w:
+		wave += 1
+		_on_wave_start(wave)
+
+
+## 波次事件：每座地牢第 5 波 2 只精英；第 10 波 3 只精英 + BOSS；其余只是普通波
+func _on_wave_start(w: int) -> void:
+	var in_stage := int((w - 1) % GameContent.ENDLESS_STAGE_WAVES) + 1
+	var ev := GameContent.endless_event(w)
+	if ev == "boss":
+		_spawn_endless_boss_wave(w)
+	elif ev == "elite":
+		_spawn_endless_elites(2)
+		hud.show_banner("第 %d 波 · 精英来袭" % w, "2 只精英正在逼近", 2.4)
+		hud.toast("第 %d 波 · 精英出现！" % w)
+		Sfx.play("boss_roar", -12.0, 0.8, 0.05)
+	elif w > 1 and in_stage != 1:
+		# 第 1 波开局与换场地牢（第 1 波位）已经有横幅了，不重复 toast
+		hud.toast("第 %d 波" % w)
+
+
+func _spawn_endless_elites(count: int) -> void:
+	var key := String(map_data["elite"])
+	var base_ang := rng.randf() * TAU
+	for i in count:
+		var ang := base_ang + TAU * float(i) / float(maxi(count, 1))
+		var pos := player.position + Vector2.from_angle(ang) * 620.0
+		_spawn_enemy(key, pos, true, true, GameContent.ENDLESS_ELITE_HP_MULT)
+
+
+func _spawn_endless_boss_wave(w: int) -> void:
+	_spawn_endless_elites(3)
+	var key := String(map_data["boss"])
+	var pos := player.position + Vector2(0, -430.0)
+	var b := _spawn_enemy(key, pos, false, true, GameContent.ENDLESS_BOSS_HP_MULT)
+	if b != null:
+		boss = b
+		boss_spawned = true
+		shake = 12.0
+		Sfx.play("boss_roar", -3.0, 0.9, 0.02)
+		hud.show_banner("第 %d 波 · BOSS 来袭" % w, String(b.data["name"]), 3.2)
+		hud.toast("击败 BOSS，继续前进")
+		if autoplay:
+			print("[SIM] boss_spawn w=%d t=%.1f hp=%.0f" % [w, elapsed, b.max_hp])
+
+
+func _living_boss() -> Enemy:
+	for e in enemies:
+		if is_instance_valid(e) and e.is_boss and not bool(e.get("dead")):
+			return e
+	return null
+
+
+func _hud_stats() -> void:
+	if endless:
+		hud.set_endless_stats(elapsed, wave, kills, gold_earned, _stage_label())
+	else:
+		hud.set_stats(elapsed, run_time, kills, gold_earned)
 
 
 ## 当前存活的普通敌人数量：精英与 BOSS 不占上限名额（也不受上限限制）
@@ -438,12 +580,16 @@ func _update_spawner(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = spawn_interval
-		# 每波只数随进度加：开局 2 只，之后每约 22% 进度 +1，末段 6 只/波
+		# 每波只数随进度加：普通模式开局 2 只、末段 6 只/波；无尽模式按波次一直加到上限
 		var batch := 2 + int(clampf(elapsed / run_time, 0.0, 1.0) * 4.6)
+		if endless:
+			batch = GameContent.endless_batch(wave)
 		for i in batch:
 			if _normal_enemy_count() < max_enemies:
 				_spawn_random()
 
+	if endless:
+		return   # 无尽模式的精英由波次事件安排（第 5/15/25… 波），不走定时精英
 	# 每 60 秒一只精英：5 分钟一局共 4 只（与 8 分钟版的 4 只持平），最后一只在 BOSS 前 60 秒
 	elite_timer -= delta
 	if elite_timer <= 0.0:
@@ -514,12 +660,12 @@ func _pick_enemy_key() -> String:
 	return String(pool.keys()[0])
 
 
-## ignore_cap=true 的调用（精英、BOSS）不受普通敌人上限约束
-func _spawn_enemy(key: String, pos: Vector2, elite: bool, ignore_cap: bool = false) -> Enemy:
+## ignore_cap=true 的调用（精英、BOSS）不受普通敌人上限约束；hp_scale 给无尽模式的 BOSS/精英血量打折用
+func _spawn_enemy(key: String, pos: Vector2, elite: bool, ignore_cap: bool = false, hp_scale: float = 1.0) -> Enemy:
 	if not ignore_cap and not elite and _normal_enemy_count() >= max_enemies:
 		return null
 	var e := Enemy.new()
-	e.setup(self, key, pos, elite, hp_mult, speed_mult, map_data["ambient"])
+	e.setup(self, key, pos, elite, hp_mult * hp_scale, speed_mult, map_data["ambient"])
 	add_child(e)
 	enemies.append(e)
 	return e
@@ -1226,9 +1372,17 @@ func on_enemy_died(e: Enemy) -> void:
 		for i in 6:
 			spawn_pickup("coin", pos + Vector2(rng.randf_range(-70, 70), rng.randf_range(-50, 50)), 5)
 		boss_defeated = true
-		boss = null
-		_end_run(true)
-		return
+		if boss == e:
+			boss = null
+		if endless:
+			# 无尽模式：BOSS 击破只是里程碑，不结束对局
+			if autoplay:
+				print("[SIM] boss_kill w=%d t=%.1f" % [wave, elapsed])
+			hud.show_banner("BOSS 击破", "无尽仍在继续…", 2.4)
+			Sfx.play("win", -8.0, 1.2, 0.0)
+		else:
+			_end_run(true)
+			return
 	elif e.is_elite:
 		Sfx.play("explode", -8.0, 1.0, 0.05)
 		shake = maxf(shake, 5.0)
@@ -1330,7 +1484,7 @@ func _open_levelup() -> void:
 	Sfx.play("levelup", -4.0, 1.0, 0.02)
 	if autoplay:
 		spawn_levelup_fx()
-		_apply_card(rng.randi_range(0, maxi(0, current_cards.size() - 1)))
+		_apply_card(_autoplay_pick_index())
 		pending_levels -= 1
 		if pending_levels > 0:
 			_open_levelup()
@@ -1380,7 +1534,7 @@ func _apply_card(index: int) -> void:
 			gold_earned += 20
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
-	hud.set_stats(elapsed, run_time, kills, gold_earned)
+	_hud_stats()
 	hud.set_weapons(_weapon_hud())
 	hud.set_passives(player.passive_chips())
 
@@ -1602,9 +1756,15 @@ func _end_run(win: bool, retreat_flag: bool = false) -> void:
 	var result := {
 		"win": win, "retreat": retreat_flag, "time": elapsed, "kills": kills,
 		"level": level, "gold": gold_earned, "hero": hero_id, "map": map_id,
-		"loadout": " · ".join(parts),
+		"loadout": " · ".join(parts), "endless": endless, "wave": wave,
 	}
 	GameData.record_result(result)
+	if autoplay:
+		print("[SIM] end t=%.1f wave=%d kills=%d lv=%d gold=%d win=%s retreat=%s" % [
+			elapsed, wave, kills, level, gold_earned, str(win), str(retreat_flag)])
+		if OS.get_cmdline_args().has("--simquit"):
+			get_tree().quit()
+			return
 	if win:
 		Sfx.play("win", -2.0, 1.0, 0.0)
 		hud.show_banner("通关", "地牢暂时安静了", 3.0)
@@ -1618,25 +1778,91 @@ func _autoplay_tick(delta: float) -> void:
 	_log_timer += delta
 	if _log_timer >= 10.0:
 		_log_timer = 0.0
-		print("[SIM] t=%.0f lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d recycled=%d act=%d/%d fps=%d" % [
-			elapsed, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, recycled,
+		print("[SIM] t=%.0f w=%d lv=%d kills=%d hp=%.0f/%.0f enemies=%d weapons=%d gold=%d recycled=%d act=%d/%d fps=%d" % [
+			elapsed, wave, level, kills, player.hp, player.max_hp, enemies.size(), player.weapon_order.size(), gold_earned, recycled,
 			int(active_charges[0]), int(active_charges[1]), Engine.get_frames_per_second()
 		])
 	if player == null or not player.alive:
 		return
 
 
+## autoplay 的选卡：近似一个普通玩家——优先升武器，其次新武器 / 专属技能 / 被动，残血才拿治疗
+func _autoplay_pick_index() -> int:
+	var best := 0
+	var best_w := -1.0
+	for i in current_cards.size():
+		var c: Dictionary = current_cards[i]
+		var w := 1.0
+		match String(c.get("type", "")):
+			"weapon_up":
+				w = 3.0
+			"weapon_new":
+				w = 2.2
+			"skill":
+				w = 1.9
+			"passive":
+				w = 1.5
+			"heal":
+				w = 2.4 if player.hp < player.max_hp * 0.45 else 0.15
+			"gold":
+				w = 0.4
+		w *= rng.randf_range(0.7, 1.3)
+		if w > best_w:
+			best_w = w
+			best = i
+	return best
+
+
+## 最近的一颗掉落（宝石 / 魂晶），autoplay 用来顺手捡地上掉落
+func _nearest_pickup(pos: Vector2, max_range: float) -> Node2D:
+	var best: Node2D = null
+	var best_d := max_range * max_range
+	for p in pickups:
+		if not is_instance_valid(p):
+			continue
+		var d: float = pos.distance_squared_to(p.position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## 简单避障：想要的移动方向上叠一层近身敌人的排斥力（模拟真人不会直挺挺撞进怪堆）
+func _autopilot_avoid(desired: Vector2) -> Vector2:
+	var push := Vector2.ZERO
+	for e in neighbors(player.position, 120.0):
+		if not is_instance_valid(e) or bool(e.get("dead")):
+			continue
+		var d: Vector2 = player.position - e.position
+		var dist := d.length()
+		var safe := 58.0 + float(e.get("radius"))
+		if dist < safe and dist > 0.1:
+			push += d / dist * (1.0 - dist / safe)
+	if push.length_squared() > 0.01:
+		return (desired.normalized() + push * 1.7).normalized()
+	return desired
+
+
 func autopilot_dir() -> Vector2:
 	if _test_stand:
 		return Vector2.ZERO
 	var nearest: Node2D = nearest_enemy(player.position, 6000.0)
+	# 优先捡近处的掉落（模拟真人边走边清地上的宝石/魂晶）：不捡的话经验全堆在地上，
+	# 高密度波次里等级会被严重低估
+	var pk: Node2D = _nearest_pickup(player.position, 480.0)
+	if pk != null:
+		var pv: Vector2 = pk.position - player.position
+		var pd := pv.length()
+		# 落在怪堆里的掉落不硬捡（真人也不会为了颗宝石往怪堆里钻）
+		if pd > 22.0 and _pickup_safe(pk):
+			return _autopilot_avoid(pv / pd)
 	if nearest == null:
 		return Vector2.ZERO
 	var to_e: Vector2 = nearest.position - player.position
 	var dist := to_e.length()
 	if dist > 150.0:
-		return to_e / maxf(dist, 0.001)
-	# 贴脸时绕圈，选怪少的一侧
+		return _autopilot_avoid(to_e / maxf(dist, 0.001))
+	# 贴脸时绕圈，选怪少的一侧；离得太近再往外带一点
 	var perp := Vector2(-to_e.y, to_e.x) / maxf(dist, 0.001)
 	var left := 0
 	var right := 0
@@ -1648,4 +1874,18 @@ func autopilot_dir() -> Vector2:
 			left += 1
 		else:
 			right += 1
-	return perp * (1.0 if left <= right else -1.0)
+	var out := perp * (1.0 if left <= right else -1.0)
+	if dist < 110.0:
+		out += (-to_e / maxf(dist, 0.001)) * (1.0 - dist / 110.0) * 1.3
+	return _autopilot_avoid(out)
+
+
+## 掉落点周围 110px 内敌人不超过 2 只才算安全，可以去捡
+func _pickup_safe(pk: Node2D) -> bool:
+	var n := 0
+	for e in neighbors(pk.position, 110.0):
+		if is_instance_valid(e) and not bool(e.get("dead")):
+			n += 1
+			if n > 2:
+				return false
+	return true

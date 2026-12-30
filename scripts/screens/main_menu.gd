@@ -5,6 +5,8 @@ extends Control
 var help_panel: Control
 var debug_btn: Button
 var gold_label: Label
+var endless_panel: Control
+var board_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -68,8 +70,10 @@ func _build() -> void:
 	col.add_child(t3)
 	col.add_child(UITheme.spacer(34))
 
-	var start := _menu_button("开始冒险", 24, func(): _go("res://scenes/prep.tscn"))
+	var start := _menu_button("开始冒险", 24, func(): _go_mode("res://scenes/prep.tscn", "normal"))
 	col.add_child(start)
+	var endless := _menu_button("无尽模式", 20, _toggle_endless)
+	col.add_child(endless)
 	var altar := _menu_button("圣坛 · 永久强化", 20, func(): _go("res://scenes/altar.tscn"))
 	col.add_child(altar)
 	var help := _menu_button("玩法说明", 20, _toggle_help)
@@ -89,8 +93,12 @@ func _build() -> void:
 	info.add_child(wins)
 	var best := UITheme.label("最佳生存 %s" % UITheme.format_time(GameData.best_time), 17, Color(0.82, 0.76, 0.65))
 	info.add_child(best)
+	var eb := GameData.best_endless()
+	if not eb.is_empty():
+		var eb_label := UITheme.label("无尽最佳 第 %d 波 · %s" % [int(eb.get("wave", 1)), UITheme.format_time(float(eb.get("time", 0.0)))], 17, Color(0.80, 0.72, 0.92))
+		info.add_child(eb_label)
 
-	var ver := UITheme.label("v0.17.1 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
+	var ver := UITheme.label("v0.18 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-460, -46)
 	ver.custom_minimum_size = Vector2(420, 0)
@@ -109,6 +117,7 @@ func _build() -> void:
 	_refresh_debug()
 
 	_build_help()
+	_build_endless()
 
 
 func _refresh_debug() -> void:
@@ -140,6 +149,11 @@ func _menu_button(text: String, size: int, cb: Callable) -> Button:
 
 
 func _go(path: String) -> void:
+	get_tree().change_scene_to_file(path)
+
+
+func _go_mode(path: String, m: String) -> void:
+	GameData.mode = m
 	get_tree().change_scene_to_file(path)
 
 
@@ -213,3 +227,138 @@ func _build_help() -> void:
 
 func _toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
+
+
+# ------------------------------------------------------------------ 无尽模式面板（规则 + 榜单）
+func _build_endless() -> void:
+	endless_panel = Control.new()
+	endless_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	endless_panel.visible = false
+	endless_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(endless_panel)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.03, 0.85)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	endless_panel.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-390, -326)
+	panel.custom_minimum_size = Vector2(780, 0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel(Color(0.105, 0.092, 0.082, 0.985), 10, Color(0.46, 0.38, 0.28, 1.0), 2))
+	endless_panel.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	panel.add_child(margin)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	margin.add_child(v)
+
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := UITheme.label("无尽模式", 30, Color("e3c273"))
+	head.add_child(title)
+	var sub := UITheme.label("连战三座地牢 · 波次不停，直到倒下", 15, Color(0.72, 0.67, 0.58))
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	head.add_child(sub)
+	v.add_child(UITheme.hline(708))
+
+	var rules := [
+		"每 20 秒推进 1 波：1–10 波 腐旧地牢 → 11–20 波 荒芜墓园 → 21–30 波 熔火深渊，30 波后进入下一轮循环。",
+		"每座地牢第 5 波：2 只精英；第 10 波：3 只精英 + BOSS（击败 BOSS 不结束对局）。",
+		"波次越深，敌人的血量、移速、每波数量与同屏上限持续攀升——直到把你淹没。",
+		"倒下或撤退即结算：按生存时间录入下方榜单（前 10 名），魂晶照常结算。",
+	]
+	for r in rules:
+		var rl := UITheme.label(r, 14, Color(0.86, 0.81, 0.71))
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rl.custom_minimum_size = Vector2(708, 0)
+		v.add_child(rl)
+
+	v.add_child(UITheme.spacer(2))
+	var bhead := HBoxContainer.new()
+	v.add_child(bhead)
+	var bl := UITheme.label("无尽榜单", 18, Color("d9b45a"))
+	bhead.add_child(bl)
+	var bls := UITheme.label("按生存时间排序 · 调试模式不计入", 12, Color(0.60, 0.56, 0.49))
+	bls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bls.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	bhead.add_child(bls)
+
+	board_box = VBoxContainer.new()
+	board_box.add_theme_constant_override("separation", 3)
+	v.add_child(board_box)
+
+	v.add_child(UITheme.spacer(4))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 18)
+	v.add_child(row)
+	var go := UITheme.button("开 始 无 尽 挑 战", 20)
+	go.custom_minimum_size = Vector2(260, 46)
+	go.add_theme_stylebox_override("normal", UITheme.panel(Color(0.24, 0.16, 0.30, 0.98), 6, Color("b79ad0"), 2))
+	go.add_theme_stylebox_override("hover", UITheme.panel(Color(0.34, 0.22, 0.42, 1.0), 6, Color("d4bce8"), 3))
+	go.pressed.connect(func():
+		Sfx.play("ui", -4.0, 0.9)
+		_go_mode("res://scenes/prep.tscn", "endless")
+	)
+	row.add_child(go)
+	var close := UITheme.button("返 回", 18)
+	close.custom_minimum_size = Vector2(140, 46)
+	close.pressed.connect(func():
+		Sfx.play("ui", -6.0)
+		endless_panel.visible = false
+	)
+	row.add_child(close)
+
+
+func _board_row(a: String, b: String, c: String, d: String, e: String, col: Color, sz: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var specs := [
+		[a, 48, HORIZONTAL_ALIGNMENT_CENTER], [b, 140, HORIZONTAL_ALIGNMENT_LEFT],
+		[c, 112, HORIZONTAL_ALIGNMENT_CENTER], [d, 110, HORIZONTAL_ALIGNMENT_CENTER],
+		[e, 120, HORIZONTAL_ALIGNMENT_RIGHT],
+	]
+	for i in specs.size():
+		var sp: Array = specs[i]
+		var l := UITheme.label(String(sp[0]), sz, col)
+		l.custom_minimum_size = Vector2(float(sp[1]), 0)
+		l.horizontal_alignment = int(sp[2])
+		if i == specs.size() - 1:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+	return row
+
+
+func _refresh_endless_board() -> void:
+	if board_box == null:
+		return
+	for c in board_box.get_children():
+		c.queue_free()
+	if GameData.endless_board.is_empty():
+		var e := UITheme.label("暂无记录 —— 去写下第一条吧。", 15, Color(0.66, 0.61, 0.52))
+		board_box.add_child(e)
+		return
+	board_box.add_child(_board_row("名次", "角色", "到达波次", "生存时间", "击杀", Color(0.58, 0.54, 0.47), 12))
+	for i in GameData.endless_board.size():
+		var rec: Dictionary = GameData.endless_board[i]
+		var hid := String(rec.get("hero", "knight"))
+		var hname := String(GameContent.HEROES.get(hid, {}).get("name", hid))
+		var col := Color("e3c273") if i == 0 else Color(0.82, 0.77, 0.67)
+		board_box.add_child(_board_row("%d" % (i + 1), hname, "第 %d 波" % int(rec.get("wave", 1)),
+			UITheme.format_time(float(rec.get("time", 0.0))), "%d" % int(rec.get("kills", 0)), col, 14))
+
+
+func _toggle_endless() -> void:
+	_refresh_endless_board()
+	endless_panel.visible = not endless_panel.visible

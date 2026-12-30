@@ -36,17 +36,19 @@ func _build() -> void:
 
 	var win := bool(r.get("win", false))
 	var retreat := bool(r.get("retreat", false))
-	var accent := Color("c8a24a") if win else Color("a85048")
+	var endless := bool(r.get("endless", false))
+	var accent := Color("b79ad0") if endless else (Color("c8a24a") if win else Color("a85048"))
 
 	var halo := ColorRect.new()
-	halo.color = Color(accent, 0.10) if win else Color(0.35, 0.10, 0.08, 0.18)
+	halo.color = Color(accent, 0.10) if (win or endless) else Color(0.35, 0.10, 0.08, 0.18)
 	halo.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	halo.position = Vector2(-320, 40)
 	halo.custom_minimum_size = Vector2(640, 180)
 	halo.size = Vector2(640, 180)
 	add_child(halo)
 
-	var title := UITheme.title("通 关" if win else ("撤 退" if retreat else "你 倒 下 了"), 62, accent.lightened(0.25))
+	var title_text := ("无 尽 撤 退" if retreat else "无 尽 终 章") if endless else ("通 关" if win else ("撤 退" if retreat else "你 倒 下 了"))
+	var title := UITheme.title(title_text, 62, accent.lightened(0.25))
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	title.position = Vector2(-400, 66)
 	title.custom_minimum_size = Vector2(800, 0)
@@ -55,7 +57,8 @@ func _build() -> void:
 
 	var hero: Dictionary = GameContent.HEROES[String(r.get("hero", "knight"))]
 	var map: Dictionary = GameContent.MAPS[String(r.get("map", "dungeon"))]
-	var sub := UITheme.label("%s · %s" % [hero["name"], map["name"]], 18, Color(0.80, 0.75, 0.65))
+	var sub_text := ("%s · 无尽模式" % String(hero["name"])) if endless else ("%s · %s" % [hero["name"], map["name"]])
+	var sub := UITheme.label(sub_text, 18, Color(0.80, 0.75, 0.65))
 	sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	sub.position = Vector2(-400, 146)
 	sub.custom_minimum_size = Vector2(800, 0)
@@ -84,6 +87,8 @@ func _build() -> void:
 		["到达等级", "Lv.%d" % int(r.get("level", 1))],
 		["本局魂晶", "+%d" % int(r.get("gold", 0))],
 	]
+	if endless:
+		stats[2] = ["到达波次", "第 %d 波" % int(r.get("wave", 1))]
 	for pair in stats:
 		var cell := VBoxContainer.new()
 		cell.custom_minimum_size = Vector2(148, 0)
@@ -100,13 +105,23 @@ func _build() -> void:
 
 	v.add_child(UITheme.hline(600))
 
-	var total := UITheme.label("魂晶总计 %d　·　最佳生存 %s" % [GameData.gold, UITheme.format_time(GameData.best_time)], 17, Color(0.82, 0.76, 0.64))
+	var total_text := "魂晶总计 %d　·　最佳生存 %s" % [GameData.gold, UITheme.format_time(GameData.best_time)]
+	var note_text := "通关奖励已累加。去圣坛把魂晶换成下一次的底气。" if win else "魂晶照样结算。下一局的你会更难杀。"
+	if endless:
+		var eb := GameData.best_endless()
+		total_text = "魂晶总计 %d" % GameData.gold
+		if not eb.is_empty():
+			total_text += "　·　历史最佳 第 %d 波 · %s" % [int(eb.get("wave", 1)), UITheme.format_time(float(eb.get("time", 0.0)))]
+		var rank := int(r.get("rank", 0))
+		if bool(r.get("ranked", false)):
+			note_text = ("无尽榜单第 %d 名　·　魂晶已结算" % rank) if rank > 0 else "本局未进前 10　·　魂晶已结算"
+		else:
+			note_text = "调试模式 · 本局不计入无尽榜单　·　魂晶已结算"
+	var total := UITheme.label(total_text, 17, Color(0.82, 0.76, 0.64))
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(total)
 
-	var note := UITheme.label(
-		"通关奖励已累加。去圣坛把魂晶换成下一次的底气。" if win else "魂晶照样结算。下一局的你会更难杀。",
-		14, Color(0.66, 0.61, 0.52))
+	var note := UITheme.label(note_text, 14, Color(0.66, 0.61, 0.52))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(note)
 

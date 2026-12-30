@@ -4,6 +4,7 @@ extends Control
 
 var sel_hero := "knight"
 var sel_map := "dungeon"
+var endless := false
 var hero_buttons: Dictionary = {}
 var map_buttons: Dictionary = {}
 var active_chips: Dictionary = {}
@@ -16,6 +17,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sel_hero = GameData.hero_id
 	sel_map = GameData.map_id
+	endless = GameData.mode == "endless"
 	_build()
 	_refresh_selection()
 
@@ -40,7 +42,7 @@ func _build() -> void:
 	)
 	topbar.add_child(back)
 
-	var title := UITheme.title("备战", 34, Color(0.96, 0.91, 0.80))
+	var title := UITheme.title("备战 · 无尽" if endless else "备战", 34, Color(0.96, 0.91, 0.80))
 	title.position = Vector2(560, 18)
 	title.custom_minimum_size = Vector2(160, 0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -74,25 +76,28 @@ func _build() -> void:
 		hero_buttons[hid] = b
 
 	# ---------------- 地牢
-	var h2 := UITheme.label("选择地牢", 20, Color("c8a24a"))
-	h2.position = Vector2(60, 384)
-	add_child(h2)
-	var h2s := UITheme.label("越深的地牢，怪物越硬，魂晶也越多", 14, Color(0.66, 0.61, 0.52))
-	h2s.position = Vector2(160, 390)
-	add_child(h2s)
+	if endless:
+		_build_endless_stages()
+	else:
+		var h2 := UITheme.label("选择地牢", 20, Color("c8a24a"))
+		h2.position = Vector2(60, 384)
+		add_child(h2)
+		var h2s := UITheme.label("越深的地牢，怪物越硬，魂晶也越多", 14, Color(0.66, 0.61, 0.52))
+		h2s.position = Vector2(160, 390)
+		add_child(h2s)
 
-	var map_row := HBoxContainer.new()
-	map_row.position = Vector2(60, 414)
-	map_row.add_theme_constant_override("separation", 22)
-	add_child(map_row)
-	for mid in GameContent.MAPS.keys():
-		mid = String(mid)
-		var b := _map_card(mid)
-		map_row.add_child(b)
-		map_buttons[mid] = b
+		var map_row := HBoxContainer.new()
+		map_row.position = Vector2(60, 414)
+		map_row.add_theme_constant_override("separation", 22)
+		add_child(map_row)
+		for mid in GameContent.MAPS.keys():
+			mid = String(mid)
+			var b := _map_card(mid)
+			map_row.add_child(b)
+			map_buttons[mid] = b
 
 	# ---------------- 出发
-	var start := UITheme.button("踏 入 地 牢", 26)
+	var start := UITheme.button("开 始 无 尽 挑 战" if endless else "踏 入 地 牢", 26)
 	start.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	start.position = Vector2(-170, -84)
 	start.custom_minimum_size = Vector2(340, 56)
@@ -177,6 +182,45 @@ func _build() -> void:
 	var akeys := GameContent.ACTIVE_SKILLS.keys()
 	for i in akeys.size():
 		(arows[i / 6] as HBoxContainer).add_child(_active_chip(String(akeys[i])))
+
+
+## 无尽模式的「地牢轮转」说明卡（取代普通模式的选图区）
+func _build_endless_stages() -> void:
+	var h2 := UITheme.label("无尽轮转", 20, Color("c8a24a"))
+	h2.position = Vector2(60, 384)
+	add_child(h2)
+	var h2s := UITheme.label("三座地牢轮番上阵，每 10 波换一座，敌人一波比一波强", 14, Color(0.66, 0.61, 0.52))
+	h2s.position = Vector2(160, 390)
+	add_child(h2s)
+
+	var box := PanelContainer.new()
+	box.position = Vector2(60, 414)
+	box.custom_minimum_size = Vector2(740, 156)
+	box.add_theme_stylebox_override("panel", UITheme.panel(Color(0.115, 0.10, 0.09, 0.94), 8, Color(0.40, 0.34, 0.26, 1.0), 2))
+	add_child(box)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 16)
+	pad.add_theme_constant_override("margin_right", 16)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_bottom", 8)
+	box.add_child(pad)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	pad.add_child(v)
+	var map_keys := GameContent.MAPS.keys()
+	for i in map_keys.size():
+		var mid := String(map_keys[i])
+		var d: Dictionary = GameContent.MAPS[mid]
+		var pool: Dictionary = d["pool"]
+		var names: Array = []
+		for k in pool.keys():
+			names.append(String(GameContent.ENEMIES[k]["name"]))
+		var line := "第 %d–%d 波 · %s —— 出没：%s" % [i * 10 + 1, i * 10 + 10, String(d["name"]), "、".join(names)]
+		v.add_child(UITheme.label(line, 14, Color(0.88, 0.83, 0.73)))
+	var ev := UITheme.label("每座地牢第 5 波：2 只精英；第 10 波：3 只精英 + BOSS。30 波后进入下一轮循环，强度继续叠加。", 13, Color(0.74, 0.66, 0.86))
+	ev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ev.custom_minimum_size = Vector2(700, 0)
+	v.add_child(ev)
 
 
 func _active_chip(aid: String) -> Button:
@@ -373,7 +417,10 @@ func _refresh_selection() -> void:
 		ab.add_theme_stylebox_override("hover", UITheme.panel(Color(0.22, 0.18, 0.14, 1.0), 5, Color("d8b96a"), 2))
 		ab.add_theme_stylebox_override("pressed", UITheme.panel(Color(0.18, 0.15, 0.12, 1.0), 5, Color("e3c273"), 2))
 	if start_btn != null:
-		start_btn.text = "解锁并出战 · %d 魂晶" % GameData.hero_unlock_cost(sel_hero) if not GameData.hero_unlocked(sel_hero) else "踏 入 地 牢"
+		if not GameData.hero_unlocked(sel_hero):
+			start_btn.text = "解锁并出战 · %d 魂晶" % GameData.hero_unlock_cost(sel_hero)
+		else:
+			start_btn.text = "开 始 无 尽 挑 战" if endless else "踏 入 地 牢"
 	for mid in map_buttons.keys():
 		var b: Button = map_buttons[mid]
 		var on: bool = String(mid) == sel_map
@@ -396,7 +443,8 @@ func _start_run() -> void:
 		Sfx.play("coin", -2.0, 1.25)
 		_refresh_selection()
 	GameData.hero_id = sel_hero
-	GameData.map_id = sel_map
+	if not endless:
+		GameData.map_id = sel_map
 	Sfx.play("ui", -3.0, 0.85)
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
 

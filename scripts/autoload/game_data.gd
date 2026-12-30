@@ -24,6 +24,10 @@ var sfx_volume: float = 0.8        # 0.0–1.0，暂停菜单滑条
 var music_volume: float = 0.7
 var shake_on: bool = true          # 屏幕震动开关
 var debug_mode: bool = false       # 调试模式：魂晶与全部永久强化拉满（原存档备份，关掉即恢复）
+var mode: String = "normal"        # 当前玩法："normal" 普通通关 / "endless" 无尽模式（运行时状态，不存档）
+var endless_board: Array = []      # 无尽榜单：[{hero, wave, time, kills, date}]，按 time 降序，最多 ENDLESS_BOARD_MAX 条
+
+const ENDLESS_BOARD_MAX := 10
 
 var hero_id: String = "knight"
 var map_id: String = "dungeon"
@@ -33,6 +37,8 @@ var last_result: Dictionary = {}
 func _ready() -> void:
 	_setup_input()
 	load_save()
+	if OS.get_cmdline_args().has("--endless"):
+		mode = "endless"   # 测试/截图工具用：无头启动任意场景时也能进入无尽态
 
 
 # ------------------------------------------------------------------ 输入
@@ -84,6 +90,7 @@ func load_save() -> void:
 	music_volume = clampf(float(cfg.get_value("save", "music_volume", 0.7)), 0.0, 1.0)
 	shake_on = bool(cfg.get_value("save", "shake_on", true))
 	debug_mode = bool(cfg.get_value("save", "debug_mode", false))
+	endless_board = cfg.get_value("save", "endless_board", [])
 	if typeof(meta) != TYPE_DICTIONARY:
 		meta = {}
 	if typeof(relics) != TYPE_ARRAY:
@@ -98,6 +105,23 @@ func load_save() -> void:
 		active_picks = ["aegis", "heal"]
 	if typeof(actives_unlocked) != TYPE_ARRAY:
 		actives_unlocked = []
+	if typeof(endless_board) != TYPE_ARRAY:
+		endless_board = []
+	# 榜单条目做一次清洗：只留合法 dict，按生存时间降序、最多 10 条
+	var clean_board: Array = []
+	for rec in endless_board:
+		if typeof(rec) == TYPE_DICTIONARY and rec.has("time"):
+			clean_board.append({
+				"hero": String(rec.get("hero", "knight")),
+				"wave": int(rec.get("wave", 1)),
+				"time": float(rec.get("time", 0.0)),
+				"kills": int(rec.get("kills", 0)),
+				"date": String(rec.get("date", "")),
+			})
+	clean_board.sort_custom(func(a, b): return float(a["time"]) > float(b["time"]))
+	if clean_board.size() > ENDLESS_BOARD_MAX:
+		clean_board.resize(ENDLESS_BOARD_MAX)
+	endless_board = clean_board
 
 
 
@@ -121,6 +145,7 @@ func save_game() -> void:
 	cfg.set_value("save", "music_volume", music_volume)
 	cfg.set_value("save", "shake_on", shake_on)
 	cfg.set_value("save", "debug_mode", debug_mode)
+	cfg.set_value("save", "endless_board", endless_board)
 	cfg.save(SAVE_PATH)
 
 
@@ -383,8 +408,47 @@ func set_debug_mode(on: bool) -> void:
 func record_result(result: Dictionary) -> void:
 	last_result = result
 	runs += 1
+	if bool(result.get("endless", false)):
+		# 无尽模式：不进 wins/best_time（那是普通通关的记录），只上无尽榜单（调试模式不计入）
+		gold += int(result.get("gold", 0))
+		if debug_mode:
+			result["rank"] = 0
+			result["ranked"] = false
+		else:
+			var rec := {
+				"hero": String(result.get("hero", "knight")),
+				"wave": int(result.get("wave", 1)),
+				"time": float(result.get("time", 0.0)),
+				"kills": int(result.get("kills", 0)),
+				"date": Time.get_date_string_from_system(),
+			}
+			result["rank"] = add_endless_record(rec)
+			result["ranked"] = true
+		last_result = result
+		save_game()
+		return
 	if bool(result.get("win", false)):
 		wins += 1
 	best_time = maxf(best_time, float(result.get("time", 0.0)))
 	gold += int(result.get("gold", 0))
 	save_game()
+
+
+# ------------------------------------------------------------------ 无尽榜单
+## 记入一条无尽成绩（按生存时间降序，只留前 ENDLESS_BOARD_MAX 名）。返回名次（1 起），没进榜返回 0。
+func add_endless_record(rec: Dictionary) -> int:
+	endless_board.append(rec)
+	endless_board.sort_custom(func(a, b): return float(a["time"]) > float(b["time"]))
+	if endless_board.size() > ENDLESS_BOARD_MAX:
+		endless_board.resize(ENDLESS_BOARD_MAX)
+	save_game()
+	for i in endless_board.size():
+		if is_same(endless_board[i], rec):
+			return i + 1
+	return 0
+
+
+func best_endless() -> Dictionary:
+	if endless_board.is_empty():
+		return {}
+	return endless_board[0]
