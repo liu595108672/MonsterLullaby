@@ -33,6 +33,8 @@
 
 [Releases](https://github.com/liu595108672/MonsterLullaby/releases) 提供 Windows / Linux / macOS / Web 四平台包，推 tag 自动打包（macOS 包未签名，首次打开需右键 → 打开）。
 
+**网页版在线试玩**：<https://liu595108672.github.io/MonsterLullaby/>（桌面浏览器 + 键鼠，暂不支持触屏；首次加载约 65 MB。每次推送到 main / tag 由 `pages.yml` 自动部署）
+
 自己构建：用 Godot 打开项目 → 项目 → 导出（四平台预设已配好），或命令行：
 
 ```bash
