@@ -98,7 +98,7 @@ func _build() -> void:
 		var eb_label := UITheme.label("无尽最佳 第 %d 波 · %s" % [int(eb.get("wave", 1)), UITheme.format_time(float(eb.get("time", 0.0)))], 17, Color(0.80, 0.72, 0.92))
 		info.add_child(eb_label)
 
-	var ver := UITheme.label("v0.18 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
+	var ver := UITheme.label("v0.19 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-460, -46)
 	ver.custom_minimum_size = Vector2(420, 0)

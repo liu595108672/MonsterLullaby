@@ -27,6 +27,10 @@ const AIR_Z := 6       # 下落中：24，在玩家之上
 const FADE_Z := -6     # 落地余晖：12，盖住敌人脚、仍在玩家身后
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_color: Color, p_style: String = "meteor",
 		p_telegraph: float = 0.38, p_fall: float = 0.24, p_knock: float = 220.0) -> void:
 	world = p_world
@@ -82,11 +86,12 @@ func _impact() -> void:
 		if position.distance_to(e.position) <= radius + float(e.get("radius")):
 			world.damage_enemy(e, damage, position, knock, true, color)
 	world.spawn_burst(position, color, radius, true)
-	world.spawn_ring(position, 6.0, radius * 0.62, 0.16, Color(1.0, 0.95, 0.80), 5.0, 0.66, true)
-	world.spawn_shards(position, color.lightened(0.3), 10, 130.0, 340.0, Vector2.INF, TAU, 460.0, 1.0)
+	world.spawn_ring(position, 6.0, radius * 0.68, 0.18, Color(1.0, 0.95, 0.80), 7.0, 0.66, true)
+	world.spawn_ring(position, radius * 0.2, radius * 1.05, 0.30, color, 3.5, 0.62, true)
+	world.spawn_shards(position, color.lightened(0.3), 14, 130.0, 340.0, Vector2.INF, TAU, 460.0, 1.0)
 	# 向上喷起的一股火屑（落雷是朝上的电火花）
 	var up := Vector2(0.0, -1.0) if style == "meteor" else Vector2(0.0, 1.0)
-	world.spawn_shards(position + Vector2(0.0, -6.0), color.lightened(0.15), 9, 240.0, 460.0, up, 2.0, 640.0, 1.1)
+	world.spawn_shards(position + Vector2(0.0, -6.0), color.lightened(0.15), 12, 240.0, 460.0, up, 2.0, 640.0, 1.1)
 	if zone and not zone_stats.is_empty():
 		world.spawn_zone(position, float(zone_stats.get("damage", 6.0)), float(zone_stats.get("radius", radius * 0.8)),
 			float(zone_stats.get("duration", 1.6)), float(zone_stats.get("tick", 0.4)), color)
@@ -102,13 +107,13 @@ func _draw() -> void:
 		# 落点预警：填充慢慢涨起来的一圈虚线
 		var k := clampf(t / maxf(telegraph, 0.01), 0.0, 1.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.62))
-		draw_circle(Vector2.ZERO, radius, Color(color, 0.10 + 0.14 * k))
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 44, Color(color, 0.45 + 0.4 * k), 2.0)
+		draw_circle(Vector2.ZERO, radius, Color(color, 0.14 + 0.18 * k))
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 44, Color(color, 0.55 + 0.4 * k), 2.8)
 		var n := 10
 		var rot := t * 2.2
 		for i in n:
 			var a0 := rot + TAU * float(i) / float(n)
-			draw_arc(Vector2.ZERO, radius * 1.28, a0, a0 + TAU / float(n) * 0.5, 4, Color(color, 0.55), 2.0)
+			draw_arc(Vector2.ZERO, radius * 1.28, a0, a0 + TAU / float(n) * 0.5, 4, Color(color, 0.65), 2.8)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	var ta := t - telegraph
@@ -122,24 +127,25 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.6))
 			draw_circle(Vector2.ZERO, radius * (0.35 + 0.65 * k), Color(0.0, 0.0, 0.0, 0.22))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			draw_line(head, back, Color(color, 0.50), 24.0)
-			draw_line(head, back, Color(1.0, 0.90, 0.66, 0.70), 10.0)
-			draw_circle(head, 20.0, Color(color, 0.92))
-			draw_circle(head, 11.0, Color(1.0, 0.95, 0.80))
+			draw_line(head, back, Color(color, 0.55), 32.0)
+			draw_line(head, back, Color(1.0, 0.90, 0.66, 0.8), 14.0)
+			draw_circle(head, 26.0, Color(color, 0.95))
+			draw_circle(head, 15.0, Color(1.0, 0.95, 0.80))
 		else:
 			var k2 := clampf(ta / maxf(fall, 0.01), 0.0, 1.0)
 			var a := 1.0 - k2 * 0.4
 			for i in jag.size() - 1:
-				draw_line(jag[i], jag[i + 1], Color(color, 0.30 * a), 8.0)
+				draw_line(jag[i], jag[i + 1], Color(color, 0.35 * a), 11.0)
 			for i in jag.size() - 1:
-				draw_line(jag[i], jag[i + 1], Color(color, 0.95 * a), 2.6)
+				draw_line(jag[i], jag[i + 1], Color(color, 0.95 * a), 3.4)
 			for i in jag.size() - 1:
-				draw_line(jag[i], jag[i + 1], Color(1.0, 1.0, 1.0, 0.85 * a), 1.0)
+				draw_line(jag[i], jag[i + 1], Color(1.0, 1.0, 1.0, 0.9 * a), 1.4)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.6))
-			draw_circle(Vector2.ZERO, radius * (0.7 + 0.3 * k2), Color(color, 0.30 * a))
+			draw_circle(Vector2.ZERO, radius * (0.7 + 0.3 * k2), Color(color, 0.42 * a))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		var kf := clampf((ta - fall) / FADE, 0.0, 1.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.62))
-		draw_circle(Vector2.ZERO, radius * (0.6 + 0.5 * kf), Color(color, 0.38 * (1.0 - kf)))
+		draw_circle(Vector2.ZERO, radius * (0.7 + 0.6 * kf), Color(color, 0.5 * (1.0 - kf)))
+		draw_arc(Vector2.ZERO, radius * (0.8 + 0.5 * kf), 0.0, TAU, 44, Color(1.0, 0.96, 0.85, 0.4 * (1.0 - kf)), 4.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

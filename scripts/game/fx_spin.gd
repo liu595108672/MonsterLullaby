@@ -18,6 +18,10 @@ var duration := 0.40
 var next_hit := 0
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_world: Node, p_player: Node2D, p_damage: float, p_radius: float, p_hits: int, p_color: Color, p_dir: float) -> void:
 	world = p_world
 	player = p_player
@@ -58,7 +62,7 @@ func _do_hit() -> void:
 			world.damage_enemy(e, damage, position, knock, true, color)
 			touched += 1
 	if touched > 0:
-		world.spawn_ring(position, radius * 0.5, radius * 1.08, 0.22, color, 2.0, 0.62, true)
+		world.spawn_ring(position, radius * 0.5, radius * 1.14, 0.22, color, 3.0, 0.62, true)
 	world.shake = maxf(float(world.get("shake")), 2.5)
 
 
@@ -87,18 +91,18 @@ func _draw() -> void:
 	var ang := dir * TAU * 1.5 * (1.0 - pow(1.0 - spin_k, 2.0))
 	var fade := 1.0 - k * k
 	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.82))
-	draw_circle(Vector2.ZERO, radius * 0.98, Color(color, 0.13 * fade))
+	draw_circle(Vector2.ZERO, radius * 0.98, Color(color, 0.18 * fade))
 	for g in 4:
 		var a0 := ang - dir * 0.30 * float(g)
 		var r := radius * (1.0 - 0.022 * float(g))
-		var w := 20.0 - 3.4 * float(g)
+		var w := 26.0 - 4.2 * float(g)
 		var alpha := fade * (0.95 - 0.19 * float(g))
 		_arc(a0, r, w, alpha)
 		_arc(a0 + PI, r, w, alpha)
 	# 轮缘的速度线
 	for i in 8:
 		var la := ang + dir * (0.9 + 0.5 * sin(float(i) * 2.3 + t * 30.0)) + TAU * float(i) / 8.0
-		var p0 := Vector2.from_angle(la) * radius * 0.72
-		var p1 := Vector2.from_angle(la) * radius * 1.06
-		draw_line(p0, p1, Color(1.0, 1.0, 0.95, 0.22 * fade), 1.5)
+		var p0 := Vector2.from_angle(la) * radius * 0.70
+		var p1 := Vector2.from_angle(la) * radius * 1.10
+		draw_line(p0, p1, Color(1.0, 1.0, 0.95, 0.32 * fade), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

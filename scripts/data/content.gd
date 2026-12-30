@@ -782,3 +782,15 @@ static func shorten(v: float) -> String:
 	if abs(v - round(v)) < 0.05:
 		return str(int(round(v)))
 	return "%.1f" % v
+
+
+# ---------------------------------------------------------------- 特效共享材质
+## 加法混合：光叠光会真的烧成白热，是"光污染"观感的根基。
+## 所有 FX 节点与 CPUParticles2D 共用这一份材质（伤害飘字 / UI 除外，保持普通混合可读）。
+static var _add_blend: CanvasItemMaterial = null
+
+static func fx_material() -> CanvasItemMaterial:
+	if _add_blend == null:
+		_add_blend = CanvasItemMaterial.new()
+		_add_blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	return _add_blend

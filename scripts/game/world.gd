@@ -531,7 +531,9 @@ func _spawn_endless_elites(count: int) -> void:
 	for i in count:
 		var ang := base_ang + TAU * float(i) / float(maxi(count, 1))
 		var pos := player.position + Vector2.from_angle(ang) * 620.0
-		_spawn_enemy(key, pos, true, true, GameContent.ENDLESS_ELITE_HP_MULT)
+		var e := _spawn_enemy(key, pos, true, true, GameContent.ENDLESS_ELITE_HP_MULT)
+		if e != null:
+			_elite_entrance(e)
 
 
 func _spawn_endless_boss_wave(w: int) -> void:
@@ -544,10 +546,20 @@ func _spawn_endless_boss_wave(w: int) -> void:
 		boss_spawned = true
 		shake = 12.0
 		Sfx.play("boss_roar", -3.0, 0.9, 0.02)
+		_boss_entrance(b)
 		hud.show_banner("第 %d 波 · BOSS 来袭" % w, String(b.data["name"]), 3.2)
 		hud.toast("击败 BOSS，继续前进")
 		if autoplay:
 			print("[SIM] boss_spawn w=%d t=%.1f hp=%.0f" % [w, elapsed, b.max_hp])
+
+
+## BOSS 登场秀：三重贴地冲击环 + 大爆闪 + 满天碎光
+func _boss_entrance(b: Enemy) -> void:
+	spawn_ring(b.position, 40.0, 320.0, 0.7, Color("d06050"), 6.0, 0.6, true)
+	spawn_ring(b.position, 20.0, 220.0, 0.5, Color(1.0, 0.9, 0.8), 3.5, 0.6, true)
+	spawn_ring(b.position, 60.0, 160.0, 0.9, Color("a84040"), 3.0, 0.6, true)
+	spawn_burst(b.position, Color("e0705a"), 150.0, true)
+	spawn_shards(b.position + Vector2(0.0, -40.0), Color("f0a090"), 16, 240.0, 520.0, Vector2(0, -1), 1.4, 460.0, 1.2)
 
 
 func _living_boss() -> Enemy:
@@ -642,9 +654,19 @@ func _spawn_elite() -> void:
 	var pos := player.position + Vector2(cos(ang), sin(ang)) * 640.0
 	var e := _spawn_enemy(key, pos, true, true)   # 精英不设限：普通怪满场也照常出现
 	if e != null:
+		_elite_entrance(e)
 		hud.show_banner("精英出现", "它闻到了你的味道", 2.2)
 		hud.toast("精英出现！")
 		Sfx.play("boss_roar", -12.0, 0.8, 0.05)
+
+
+## 精英登场秀：贴地红环荡开 + 落点爆闪 + 朝上喷一圈碎光
+func _elite_entrance(e: Enemy) -> void:
+	spawn_ring(e.position, 30.0, 200.0, 0.55, Color("d06050"), 5.0, 0.6, true)
+	spawn_ring(e.position, 14.0, 110.0, 0.35, Color(1.0, 0.9, 0.8), 3.0, 0.6, true)
+	spawn_burst(e.position, Color("e08a4e"), 90.0, true)
+	spawn_shards(e.position, Color("f0a878"), 12, 200.0, 420.0, Vector2(0, -1), 1.2, 420.0, 1.1)
+	shake = maxf(shake, 6.0)
 
 
 func _pick_enemy_key() -> String:
@@ -679,6 +701,7 @@ func _spawn_boss() -> void:
 	boss = _spawn_enemy(key, pos, false, true)
 	shake = 12.0
 	Sfx.play("boss_roar", -3.0, 0.9, 0.02)
+	_boss_entrance(boss)
 	hud.show_banner("BOSS 来袭", String(boss.data["name"]), 3.2)
 	hud.toast("击败它即可通关")
 
@@ -870,9 +893,9 @@ func spawn_hit_shards(pos: Vector2, from_pos: Vector2, color: Color) -> void:
 func spawn_crit_burst(pos: Vector2, color: Color) -> void:
 	var star := FXRing.new()
 	fx_root.add_child(star)
-	star.setup(pos, 16.0, 58.0, 0.22, Color(1.0, 0.88, 0.56))
+	star.setup(pos, 20.0, 74.0, 0.24, Color(1.0, 0.88, 0.56))
 	star.star = true
-	spawn_shards(pos, color.lightened(0.35), 8, 200.0, 380.0, Vector2.INF, TAU, 0.0, 1.1)
+	spawn_shards(pos, color.lightened(0.35), 12, 200.0, 420.0, Vector2.INF, TAU, 0.0, 1.2)
 
 
 func spawn_shards(pos: Vector2, color: Color, count: int, speed_min: float, speed_max: float, dir: Vector2 = Vector2.INF,

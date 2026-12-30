@@ -11,6 +11,10 @@ var life := 0.22
 var color := Color("b7c6e6")
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(start: Vector2, points: Array, p_color: Color) -> void:
 	position = start
 	color = p_color
@@ -57,6 +61,6 @@ func _draw() -> void:
 	var k := clampf(t / life, 0.0, 1.0)
 	var a := 1.0 - k
 	for seg in segments:
-		draw_polyline(seg, Color(color, 0.30 * a), 7.0)
-		draw_polyline(seg, Color(color, 0.85 * a), 2.5)
-		draw_polyline(seg, Color(1, 1, 1, 0.7 * a), 1.0)
+		draw_polyline(seg, Color(color, 0.4 * a), 10.0)
+		draw_polyline(seg, Color(color, 0.9 * a), 3.4)
+		draw_polyline(seg, Color(1, 1, 1, 0.85 * a), 1.4)

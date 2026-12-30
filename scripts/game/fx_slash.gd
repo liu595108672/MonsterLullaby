@@ -13,6 +13,10 @@ var life := 0.22
 var flip := 1.0     # 挥击方向：+1 角度递增方向扫，-1 反过来
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(pos: Vector2, p_angle: float, p_radius: float, p_arc: float, p_color: Color, p_flip: float = 1.0) -> void:
 	position = pos
 	angle = p_angle
@@ -48,15 +52,15 @@ func _draw() -> void:
 	for i in n:
 		var f := float(i) / float(n)
 		# 外层柔光
-		draw_line(pts[i], pts[i + 1], Color(color, 0.20 * fade * (0.25 + 0.75 * f)), 24.0 * (0.35 + 0.65 * f) * (1.0 - 0.5 * k))
+		draw_line(pts[i], pts[i + 1], Color(color, 0.28 * fade * (0.25 + 0.75 * f)), 32.0 * (0.35 + 0.65 * f) * (1.0 - 0.5 * k))
 		# 主体
-		draw_line(pts[i], pts[i + 1], Color(color, 0.85 * fade * (0.15 + 0.85 * f)), 12.0 * (0.3 + 0.7 * f))
+		draw_line(pts[i], pts[i + 1], Color(color, 0.95 * fade * (0.15 + 0.85 * f)), 16.0 * (0.3 + 0.7 * f))
 		# 白刃
-		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.97, 0.55 * fade * (0.2 + 0.8 * f)), 3.0)
+		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.97, 0.7 * fade * (0.2 + 0.8 * f)), 4.2)
 	# 前缘附近三条放射状速度线
 	for j in 3:
 		var a := (lead - flip * (0.05 + 0.11 * float(j)))
-		draw_line(Vector2.from_angle(a) * r * (0.76 - 0.05 * float(j)), Vector2.from_angle(a) * r * (1.10 - 0.03 * float(j)),
-			Color(1.0, 1.0, 1.0, 0.38 * fade), 1.4)
+		draw_line(Vector2.from_angle(a) * r * (0.74 - 0.05 * float(j)), Vector2.from_angle(a) * r * (1.14 - 0.03 * float(j)),
+			Color(1.0, 1.0, 1.0, 0.5 * fade), 2.0)
 	# 余晖：整段弧淡淡留一下
-	draw_arc(Vector2.ZERO, r * 1.04, lo, hi, 28, Color(color, 0.16 * fade), 2.0)
+	draw_arc(Vector2.ZERO, r * 1.04, lo, hi, 28, Color(color, 0.24 * fade), 3.0)

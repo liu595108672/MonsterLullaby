@@ -19,6 +19,10 @@ var t := 0.0
 var done := false
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_world: Node, p_from: Vector2, p_to: Vector2, p_damage: float, p_radius: float, p_color: Color,
 		p_flight: float = 0.55, p_height: float = 150.0, p_zone: Dictionary = {}) -> void:
 	world = p_world
@@ -55,8 +59,8 @@ func _impact() -> void:
 			continue
 		if to.distance_to(e.position) <= radius + float(e.get("radius")):
 			world.damage_enemy(e, damage, to, knock, true, color)
-	world.spawn_burst(to, color, radius, false)
-	world.spawn_shards(to, color, 10, 150.0, 380.0, Vector2.INF, TAU, 520.0, 1.1)
+	world.spawn_burst(to, color, radius, true)
+	world.spawn_shards(to, color, 14, 150.0, 380.0, Vector2.INF, TAU, 520.0, 1.1)
 	if not zone_stats.is_empty():
 		world.spawn_zone(to, float(zone_stats.get("damage", 6.0)), float(zone_stats.get("radius", radius * 0.8)),
 			float(zone_stats.get("duration", 1.6)), float(zone_stats.get("tick", 0.4)), color)
@@ -79,11 +83,11 @@ func _draw() -> void:
 		if kk < 0.0:
 			break
 		var pb := from.lerp(to, kk) - position + Vector2(0.0, -42.0 - sin(kk * PI) * height)
-		draw_circle(pb, 12.0 - 1.6 * float(i), Color(color, 0.36 - 0.05 * float(i)))
+		draw_circle(pb, 16.0 - 2.0 * float(i), Color(color, 0.46 - 0.06 * float(i)))
 	var flick := 1.0 + 0.12 * sin(t * 60.0)
-	draw_circle(c, 26.0 * flick, Color(color, 0.24))
-	draw_circle(c, 14.0, Color(color, 0.96))
-	draw_circle(c + Vector2(0.0, -2.0), 5.5, Color(1.0, 0.95, 0.76))
+	draw_circle(c, 34.0 * flick, Color(color, 0.3))
+	draw_circle(c, 18.0, Color(color, 0.95))
+	draw_circle(c + Vector2(0.0, -2.0), 7.5, Color(1.0, 0.95, 0.76))
 	# 火舌
-	draw_circle(c + Vector2(-4.0, -13.0 * flick), 4.0, Color(color.lightened(0.2), 0.75))
-	draw_circle(c + Vector2(5.0, -11.0), 3.0, Color(1.0, 0.86, 0.55, 0.7))
+	draw_circle(c + Vector2(-5.0, -16.0 * flick), 5.5, Color(color.lightened(0.2), 0.85))
+	draw_circle(c + Vector2(6.0, -13.0), 4.0, Color(1.0, 0.86, 0.55, 0.8))

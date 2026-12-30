@@ -10,6 +10,10 @@ var ph := 0.0
 var rise := 52.0
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(pos: Vector2, p_color: Color = Color(0.86, 0.90, 0.98), p_rise: float = 52.0, p_life: float = 0.8) -> void:
 	position = pos
 	color = p_color
@@ -39,7 +43,7 @@ func _draw() -> void:
 	for i in 3:
 		var kb := maxf(0.0, k - 0.07 * float(i + 1))
 		var pb := _offset(kb)
-		draw_circle(pb, 4.5 - 1.1 * float(i), Color(color, a * (0.34 - 0.09 * float(i))))
-	draw_circle(p, 10.0, Color(color, a * 0.22))
-	draw_circle(p, 4.6, Color(color, a * 0.85))
-	draw_circle(p, 2.0, Color(1.0, 1.0, 1.0, a))
+		draw_circle(pb, 6.0 - 1.4 * float(i), Color(color, a * (0.4 - 0.1 * float(i))))
+	draw_circle(p, 14.0, Color(color, a * 0.3))
+	draw_circle(p, 6.0, Color(color, a * 0.9))
+	draw_circle(p, 2.6, Color(1.0, 1.0, 1.0, a))

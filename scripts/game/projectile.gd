@@ -33,6 +33,10 @@ var trail_pts: PackedVector2Array = PackedVector2Array()
 var sprite: Sprite2D
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(cfg: Dictionary, p_player: Player) -> void:
 	player = p_player
 	world = p_player.world
@@ -152,19 +156,19 @@ func _draw() -> void:
 		var f := 1.0 - float(i) / float(maxi(1, n - 1))
 		var a: Vector2 = trail_pts[i] - position
 		var b: Vector2 = trail_pts[i + 1] - position
-		draw_line(a, b, Color(trail_color, 0.16 * f), 11.0 * f + 1.0)
-		draw_line(a, b, Color(trail_color, 0.60 * f), 4.5 * f + 0.5)
+		draw_line(a, b, Color(trail_color, 0.22 * f), 14.0 * f + 1.0)
+		draw_line(a, b, Color(trail_color, 0.75 * f), 5.5 * f + 0.5)
 	if style == "" or sprite == null or sprite.texture != null:
 		return
 	var d := velocity.normalized() if velocity.length_squared() > 1.0 else Vector2.RIGHT
 	var nrm := Vector2(-d.y, d.x)
 	if style == "arrow":
-		draw_line(-d * 15.0, d * 9.0, Color(0.80, 0.70, 0.52), 2.2)
-		draw_colored_polygon(PackedVector2Array([d * 18.0, d * 9.0 + nrm * 3.8, d * 9.0 - nrm * 3.8]), Color(0.92, 0.93, 0.95))
-		draw_line(-d * 15.0, -d * 10.0 + nrm * 3.6, Color(tint, 0.95), 2.0)
-		draw_line(-d * 15.0, -d * 10.0 - nrm * 3.6, Color(tint, 0.95), 2.0)
+		draw_line(-d * 15.0, d * 9.0, Color(0.85, 0.75, 0.58), 2.6)
+		draw_colored_polygon(PackedVector2Array([d * 18.0, d * 9.0 + nrm * 4.2, d * 9.0 - nrm * 4.2]), Color(0.96, 0.97, 1.0))
+		draw_line(-d * 15.0, -d * 10.0 + nrm * 4.0, Color(tint, 1.0), 2.4)
+		draw_line(-d * 15.0, -d * 10.0 - nrm * 4.0, Color(tint, 1.0), 2.4)
 	elif style == "orb":
 		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.03)
-		draw_circle(Vector2.ZERO, 10.0 * pulse, Color(tint, 0.22))
-		draw_circle(Vector2.ZERO, 5.6, Color(tint, 0.95))
-		draw_circle(Vector2.ZERO, 2.5, Color(1.0, 1.0, 1.0, 0.95))
+		draw_circle(Vector2.ZERO, 14.0 * pulse, Color(tint, 0.3))
+		draw_circle(Vector2.ZERO, 7.0, Color(tint, 0.95))
+		draw_circle(Vector2.ZERO, 3.2, Color(1.0, 1.0, 1.0, 0.98))

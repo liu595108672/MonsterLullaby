@@ -21,6 +21,10 @@ var trail: Array = []
 var burst := 0.0
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_world: Node, p_player: Node2D, p_index: int, p_total: int, p_damage: float, p_color: Color,
 		p_range: float, p_fire_cd: float, p_speed: float) -> void:
 	world = p_world
@@ -77,8 +81,8 @@ func _draw() -> void:
 		var f := 1.0 - float(i) / float(maxi(1, n - 1))
 		var a: Vector2 = (trail[i] as Vector2) - position
 		var b: Vector2 = (trail[i + 1] as Vector2) - position
-		draw_line(a, b, Color(color, 0.30 * f), 6.5 * f)
-	draw_circle(Vector2.ZERO, 16.0 * pulse, Color(color, 0.18))
-	draw_circle(Vector2.ZERO, 8.0 * pulse, Color(color, 0.55))
-	draw_circle(Vector2.ZERO, 4.2 * pulse, Color(1.0, 1.0, 1.0, 0.95))
-	draw_circle(Vector2(0.0, -9.5 * pulse), 2.4, Color(color.lightened(0.4), 0.85))
+		draw_line(a, b, Color(color, 0.4 * f), 8.0 * f)
+	draw_circle(Vector2.ZERO, 20.0 * pulse, Color(color, 0.24))
+	draw_circle(Vector2.ZERO, 10.0 * pulse, Color(color, 0.65))
+	draw_circle(Vector2.ZERO, 5.2 * pulse, Color(1.0, 1.0, 1.0, 0.98))
+	draw_circle(Vector2(0.0, -9.5 * pulse), 3.0, Color(color.lightened(0.4), 0.9))

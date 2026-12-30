@@ -17,6 +17,10 @@ var star := false      # 画成四角星芒（暴击用）
 var t := 0.0
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(pos: Vector2, p_r0: float, p_r1: float, p_duration: float, p_color: Color, p_width: float = 4.0, p_squash: float = 1.0) -> void:
 	position = pos
 	r0 = p_r0
@@ -54,8 +58,8 @@ func _draw() -> void:
 			var ang := TAU * float(i) / 8.0 - PI * 0.5
 			var rr := r * (1.0 if i % 2 == 0 else 0.24)
 			pts.append(Vector2.from_angle(ang) * rr)
-		draw_circle(Vector2.ZERO, r * 0.40, Color(1.0, 0.97, 0.86, 0.22 * a))
-		draw_colored_polygon(pts, Color(1.0, 0.97, 0.88, 0.72 * a))
+		draw_circle(Vector2.ZERO, r * 0.48, Color(1.0, 0.97, 0.86, 0.32 * a))
+		draw_colored_polygon(pts, Color(1.0, 0.97, 0.88, 0.85 * a))
 		return
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, squash))
 	if fill > 0.0:
@@ -71,6 +75,6 @@ func _draw() -> void:
 		draw_line(Vector2(-r * 0.22, 0.0), Vector2(r * 0.22, 0.0), Color(color, a * 0.7), 1.5)
 		draw_line(Vector2(0.0, -r * 0.22), Vector2(0.0, r * 0.22), Color(color, a * 0.7), 1.5)
 	else:
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, 0.85 * a), width * (1.0 - 0.5 * k))
-		draw_arc(Vector2.ZERO, r * 0.9, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.35 * a), maxf(1.0, width * 0.3))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, a), width * (1.0 - 0.5 * k))
+		draw_arc(Vector2.ZERO, r * 0.9, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.5 * a), maxf(1.2, width * 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -11,6 +11,10 @@ var color := Color("e8d9a8")
 var items: Array = []   # {pos, vel, len, w, rot, spin}
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(pos: Vector2, p_color: Color, count: int, speed_min: float, speed_max: float, dir: Vector2 = Vector2.INF,
 		spread: float = TAU, gravity: float = 520.0, p_scale: float = 1.0) -> void:
 	position = pos
@@ -26,8 +30,8 @@ func setup(pos: Vector2, p_color: Color, count: int, speed_min: float, speed_max
 		items.append({
 			"pos": Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0)),
 			"vel": d * v,
-			"len": randf_range(5.0, 12.0) * p_scale,
-			"w": randf_range(1.2, 2.6) * p_scale,
+			"len": randf_range(6.0, 14.0) * p_scale,
+			"w": randf_range(1.5, 3.2) * p_scale,
 			"rot": randf() * TAU,
 			"spin": randf_range(-9.0, 9.0),
 			"g": gravity,
@@ -62,4 +66,4 @@ func _draw() -> void:
 		draw_line(p - half, p + half, Color(color, a), float(it["w"]))
 	# 中心的一闪（前 40% 时间）
 	if k < 0.4:
-		draw_circle(Vector2.ZERO, 9.0 * (1.0 - k / 0.4), Color(color, 0.30 * (1.0 - k / 0.4)))
+		draw_circle(Vector2.ZERO, 12.0 * (1.0 - k / 0.4), Color(color, 0.45 * (1.0 - k / 0.4)))

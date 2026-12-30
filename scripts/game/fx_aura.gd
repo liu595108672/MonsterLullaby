@@ -10,6 +10,10 @@ var t := 0.0
 var life := 0.0   # > 0：到期自动消失（临时光环，如狂化）；0 = 跟随目标直到目标消失
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_target: Node2D, p_radius: float, p_color: Color) -> void:
 	target = p_target
 	radius = p_radius
@@ -39,16 +43,16 @@ func _draw() -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 5.2)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.55))
 	# 地面热痕
-	draw_circle(Vector2.ZERO, radius, Color(color, 0.10 + 0.05 * pulse))
-	draw_circle(Vector2.ZERO, radius * 0.72, Color(color, 0.09 + 0.04 * pulse))
+	draw_circle(Vector2.ZERO, radius, Color(color, 0.16 + 0.07 * pulse))
+	draw_circle(Vector2.ZERO, radius * 0.72, Color(color, 0.13 + 0.06 * pulse))
 	# 主环
-	draw_arc(Vector2.ZERO, radius * (0.95 + 0.05 * pulse), 0.0, TAU, 64, Color(color, 0.72), 3.5)
-	draw_arc(Vector2.ZERO, radius * (0.86 + 0.05 * pulse), 0.0, TAU, 64, Color(1.0, 0.78, 0.5, 0.30), 6.0)
+	draw_arc(Vector2.ZERO, radius * (0.95 + 0.05 * pulse), 0.0, TAU, 64, Color(color, 0.85), 5.0)
+	draw_arc(Vector2.ZERO, radius * (0.86 + 0.05 * pulse), 0.0, TAU, 64, Color(1.0, 0.78, 0.5, 0.45), 8.0)
 	# 环上游走的火星
 	for i in 10:
 		var ang := t * 0.9 + TAU * float(i) / 10.0
 		var rr := radius * (0.78 + 0.16 * sin(t * 2.4 + float(i)))
 		var p := Vector2(cos(ang), sin(ang)) * rr
-		var s := 2.2 + 1.4 * sin(t * 6.0 + float(i) * 1.7)
-		draw_circle(p, maxf(1.0, s), Color(1.0, 0.80, 0.52, 0.34 + 0.24 * pulse))
+		var s := 2.8 + 1.8 * sin(t * 6.0 + float(i) * 1.7)
+		draw_circle(p, maxf(1.2, s), Color(1.0, 0.80, 0.52, 0.45 + 0.3 * pulse))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

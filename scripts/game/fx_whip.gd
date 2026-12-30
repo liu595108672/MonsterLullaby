@@ -11,6 +11,10 @@ var t := 0.0
 var duration := 0.27
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(pos: Vector2, dir: Vector2, p_length: float, p_color: Color, p_side: float) -> void:
 	position = pos
 	rotation = dir.angle()
@@ -56,12 +60,12 @@ func _draw() -> void:
 	# 外晕
 	for i in n:
 		var f := float(i) / float(n)
-		draw_line(pts[i], pts[i + 1], Color(color, 0.28 * fade), (18.0 - 12.0 * f))
+		draw_line(pts[i], pts[i + 1], Color(color, 0.36 * fade), (24.0 - 15.0 * f))
 	# 主体：从握柄到梢头由粗变细
 	for i in n:
 		var f := float(i) / float(n)
-		draw_line(pts[i], pts[i + 1], Color(color, 0.95 * fade), 10.5 - 7.5 * f)
-		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.92, 0.55 * fade), 2.4 - 1.2 * f)
+		draw_line(pts[i], pts[i + 1], Color(color, 0.95 * fade), 13.5 - 9.5 * f)
+		draw_line(pts[i], pts[i + 1], Color(1.0, 1.0, 0.92, 0.7 * fade), 3.2 - 1.6 * f)
 	# 荆棘刺：每隔两节朝外侧挑一根
 	for i in range(2, n - 1, 2):
 		var f := float(i) / float(n)
@@ -72,5 +76,5 @@ func _draw() -> void:
 	var tip: Vector2 = pts[n]
 	var ext := _ext()
 	if ext > 0.9:
-		draw_circle(tip, 11.0 * (1.0 - k) + 3.0, Color(1.0, 1.0, 0.9, 0.45 * fade))
-	draw_circle(tip, 3.0, Color(1.0, 1.0, 0.92, 0.9 * fade))
+		draw_circle(tip, 14.0 * (1.0 - k) + 4.0, Color(1.0, 1.0, 0.9, 0.55 * fade))
+	draw_circle(tip, 4.0, Color(1.0, 1.0, 0.92, 0.95 * fade))

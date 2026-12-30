@@ -25,6 +25,10 @@ var fade_t := -1.0       # >= 0：进入余晖阶段
 var hit_ids: Dictionary = {}
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_speed: float, p_color: Color, p_style: String = "") -> void:
 	world = p_world
 	position = pos
@@ -35,21 +39,22 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_spee
 	style = p_style
 	z_index = 24
 	for i in 14:
-		spikes.append({"a": TAU * float(i) / 14.0 + randf_range(-0.15, 0.15), "len": randf_range(0.10, 0.24), "w": randf_range(0.025, 0.06)})
+		spikes.append({"a": TAU * float(i) / 14.0 + randf_range(-0.15, 0.15), "len": randf_range(0.14, 0.30), "w": randf_range(0.025, 0.06)})
 	for i in 10:
-		rays.append({"a": TAU * float(i) / 10.0 + randf_range(-0.22, 0.22), "len": randf_range(0.55, 1.0), "w": randf_range(2.4, 4.6)})
+		rays.append({"a": TAU * float(i) / 10.0 + randf_range(-0.22, 0.22), "len": randf_range(0.55, 1.0), "w": randf_range(3.2, 6.2)})
 	# 起爆粒子：一圈火花从中心炸出去
 	var pt := CPUParticles2D.new()
-	pt.amount = 26
-	pt.lifetime = 0.5
+	pt.material = GameContent.fx_material()
+	pt.amount = 38
+	pt.lifetime = 0.55
 	pt.one_shot = true
 	pt.explosiveness = 1.0
 	pt.spread = 180.0
 	pt.gravity = Vector2.ZERO
-	pt.initial_velocity_min = 220.0
-	pt.initial_velocity_max = 520.0
-	pt.scale_amount_min = 1.8
-	pt.scale_amount_max = 4.6
+	pt.initial_velocity_min = 260.0
+	pt.initial_velocity_max = 600.0
+	pt.scale_amount_min = 2.2
+	pt.scale_amount_max = 5.4
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 0.97, 0.9, 1.0))
 	ramp.set_color(1, Color(color, 0.0))
@@ -100,10 +105,10 @@ func _draw() -> void:
 		# 余晖：主环停在最大半径上慢慢熄灭
 		var kf := fade_t / FADE
 		var af := 1.0 - kf
-		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 56, Color(color, 0.38 * af), 6.0 * af + 1.0)
-		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.22 * af), 2.0)
+		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 56, Color(color, 0.45 * af), 8.0 * af + 1.5)
+		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.28 * af), 2.5)
 		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, max_radius * 0.8, Color(color, 0.10 * af))
+		draw_circle(Vector2.ZERO, max_radius * 0.9, Color(color, 0.14 * af))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	var k := clampf(r / maxf(max_radius, 1.0), 0.0, 1.0)
@@ -111,47 +116,48 @@ func _draw() -> void:
 	# 起爆白闪：前 30% 扩散时间里中心炸一团
 	if k < 0.30:
 		var fk := k / 0.30
-		draw_circle(Vector2.ZERO, max_radius * 0.5 * (0.35 + 0.65 * fk), Color(1.0, 1.0, 1.0, 0.85 * (1.0 - fk)))
-		draw_circle(Vector2.ZERO, max_radius * 0.28 * (0.35 + 0.65 * fk), Color(color.lightened(0.4), 0.9 * (1.0 - fk)))
-	# 贴地光斑（随环一起长大）
+		draw_circle(Vector2.ZERO, max_radius * 0.68 * (0.35 + 0.65 * fk), Color(1.0, 1.0, 1.0, 0.9 * (1.0 - fk)))
+		draw_circle(Vector2.ZERO, max_radius * 0.38 * (0.35 + 0.65 * fk), Color(color.lightened(0.4), 0.95 * (1.0 - fk)))
+	# 贴地光斑（随环一起长大，罩得比环更大更亮）
 	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, r * 0.95, Color(color, 0.11 * alpha))
-	draw_arc(Vector2.ZERO, r * 0.8, 0.0, TAU, 44, Color(color, 0.30 * alpha), 5.0)
+	draw_circle(Vector2.ZERO, r * 1.10, Color(color, 0.13 * alpha))
+	draw_arc(Vector2.ZERO, r * 0.95, 0.0, TAU, 44, Color(color, 0.34 * alpha), 6.0)
+	draw_arc(Vector2.ZERO, r * 1.15, 0.0, TAU, 44, Color(color, 0.18 * alpha), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 旋转放射光线：从中心伸到环外，随扩散慢慢转
 	var rot := r * 0.004
 	for ray in rays:
 		var a: float = float(ray["a"]) + rot
-		var r0 := r * 0.22
-		var r1 := r * (0.55 + 0.50 * float(ray["len"]))
-		draw_line(Vector2.from_angle(a) * r0, Vector2.from_angle(a) * r1, Color(color, 0.40 * alpha), float(ray["w"]))
-		draw_line(Vector2.from_angle(a) * r1 * 0.65, Vector2.from_angle(a) * r1, Color(1.0, 1.0, 0.97, 0.35 * alpha), maxf(1.0, float(ray["w"]) * 0.4))
+		var r0 := r * 0.20
+		var r1 := r * (0.62 + 0.55 * float(ray["len"]))
+		draw_line(Vector2.from_angle(a) * r0, Vector2.from_angle(a) * r1, Color(color, 0.5 * alpha), float(ray["w"]))
+		draw_line(Vector2.from_angle(a) * r1 * 0.65, Vector2.from_angle(a) * r1, Color(1.0, 1.0, 0.97, 0.45 * alpha), maxf(1.2, float(ray["w"]) * 0.45))
 	# 轮缘装饰：火舌刺 / 六臂冰晶
-	var w := 16.0 * (1.0 - k) + 3.0
+	var w := 22.0 * (1.0 - k) + 4.0
 	for sp in spikes:
 		var sa: float = float(sp["a"]) + r * 0.0035
 		var sd := Vector2.from_angle(sa)
 		var p := sd * r
 		var ln := float(sp["len"]) * (1.0 - 0.5 * k)
 		if style == "frost":
-			var arm := (11.0 + 7.0 * float(sp["len"])) * (1.0 - 0.4 * k)
+			var arm := (13.0 + 8.0 * float(sp["len"])) * (1.0 - 0.4 * k)
 			for j in 3:
 				var da := sa + PI / 6.0 + PI * float(j) / 3.0
 				var dv := Vector2.from_angle(da) * arm
-				draw_line(p - dv, p + dv, Color(0.90, 0.97, 1.0, alpha * 0.8), 2.6)
-			draw_circle(p, 2.2, Color(1.0, 1.0, 1.0, alpha * 0.9))
+				draw_line(p - dv, p + dv, Color(0.90, 0.97, 1.0, alpha * 0.9), 3.4)
+			draw_circle(p, 2.8, Color(1.0, 1.0, 1.0, alpha * 0.95))
 		else:
-			draw_line(p, sd * r * (1.0 + ln), Color(color, alpha * 0.70), w * float(sp["w"]) * 3.2 + 1.0)
-			draw_line(sd * r * (1.0 + ln * 0.35), sd * r * (1.0 + ln * 0.8), Color(1.0, 0.97, 0.90, alpha * 0.45), 1.2)
+			draw_line(p, sd * r * (1.0 + ln), Color(color, alpha * 0.8), w * float(sp["w"]) * 3.2 + 1.2)
+			draw_line(sd * r * (1.0 + ln * 0.35), sd * r * (1.0 + ln * 0.8), Color(1.0, 0.97, 0.90, alpha * 0.55), 1.5)
 	# 三重冲击环
 	draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, alpha), w)
-	draw_arc(Vector2.ZERO, r * 0.86, 0.0, TAU, 56, Color(1.0, 0.92, 0.75, alpha * 0.7), 3.0)
-	draw_arc(Vector2.ZERO, r * 1.08, 0.0, TAU, 56, Color(color, alpha * 0.35), 2.5)
+	draw_arc(Vector2.ZERO, r * 0.86, 0.0, TAU, 56, Color(1.0, 0.92, 0.75, alpha * 0.8), 4.0)
+	draw_arc(Vector2.ZERO, r * 1.12, 0.0, TAU, 56, Color(color, alpha * 0.45), 3.5)
 	# 环上流光
 	for d in dots:
 		var da: float = float(d["a"]) + r * 0.006 * float(d["sp"])
 		var dp := Vector2.from_angle(da) * r * (0.92 + 0.10 * float(d["sp"]))
-		draw_circle(dp, 2.2 + 1.6 * float(d["sp"]), Color(1.0, 0.96, 0.86, 0.75 * alpha))
+		draw_circle(dp, 3.0 + 2.0 * float(d["sp"]), Color(1.0, 0.96, 0.86, 0.9 * alpha))
 	# 中心余温
-	draw_circle(Vector2.ZERO, r * 0.5, Color(color, 0.06 * alpha))
-	draw_circle(Vector2.ZERO, r * 0.92, Color(color, 0.05 * (1.0 - k)))
+	draw_circle(Vector2.ZERO, r * 0.5, Color(color, 0.08 * alpha))
+	draw_circle(Vector2.ZERO, r * 0.92, Color(color, 0.06 * (1.0 - k)))

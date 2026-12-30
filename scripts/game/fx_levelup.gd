@@ -11,6 +11,10 @@ var motes: Array = []
 var target: Node2D = null
 
 
+func _init() -> void:
+	material = GameContent.fx_material()
+
+
 func setup(p_target: Node2D, p_color: Color = Color("f6d27a")) -> void:
 	target = p_target
 	color = p_color
@@ -40,9 +44,9 @@ func _draw() -> void:
 	# 光柱：前一半时间里闪一下，向上收窄、越往上越淡，随后整体熄灭
 	if k < 0.5:
 		var kk := k / 0.5
-		var w := 64.0 * (1.0 - 0.45 * kk)
-		var tall := 250.0
-		var alpha := (1.0 - kk * kk) * 0.72
+		var w := 84.0 * (1.0 - 0.45 * kk)
+		var tall := 300.0
+		var alpha := (1.0 - kk * kk) * 0.85
 		var n := 8
 		for i in n:
 			var f0 := float(i) / float(n)
@@ -53,15 +57,15 @@ func _draw() -> void:
 			var hw1 := w * 0.5 * lerpf(1.0, 0.42, f1)
 			draw_colored_polygon(PackedVector2Array([Vector2(-hw0, y0), Vector2(hw0, y0), Vector2(hw1, y1), Vector2(-hw1, y1)]),
 				Color(color, alpha * (0.22 + 0.78 * f0)))
-		draw_rect(Rect2(-w * 0.07, -tall, w * 0.14, tall), Color(1.0, 0.98, 0.90, alpha * 0.95))
+		draw_rect(Rect2(-w * 0.09, -tall, w * 0.18, tall), Color(1.0, 0.98, 0.90, alpha * 0.95))
 	# 脚下：先整体一亮，再荡开两圈金环
 	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
 	var flash := maxf(0.0, 1.0 - k * 5.0)
 	if flash > 0.0:
-		draw_circle(Vector2.ZERO, 76.0, Color(1.0, 0.95, 0.75, 0.34 * flash))
-	var r := 22.0 + 112.0 * (1.0 - pow(1.0 - k, 2.4))
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(color, 0.95 * a), 7.0 * (1.0 - k) + 1.5)
-	draw_arc(Vector2.ZERO, r * 0.72, 0.0, TAU, 48, Color(1.0, 0.97, 0.80, 0.60 * a), 2.5)
+		draw_circle(Vector2.ZERO, 92.0, Color(1.0, 0.95, 0.75, 0.45 * flash))
+	var r := 24.0 + 132.0 * (1.0 - pow(1.0 - k, 2.4))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(color, a), 9.0 * (1.0 - k) + 2.0)
+	draw_arc(Vector2.ZERO, r * 0.72, 0.0, TAU, 48, Color(1.0, 0.97, 0.80, 0.7 * a), 3.5)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 升起的光尘
 	for m in motes:
@@ -73,5 +77,5 @@ func _draw() -> void:
 		var p: Vector2 = (m["off"] as Vector2) + Vector2(sin(mt * 5.0 + float(m["h"])) * float(m["sway"]), -float(m["h"]) * e)
 		var rr := float(m["r"]) * (1.0 - mt * 0.5)
 		var ma := 1.0 - mt
-		draw_circle(p, rr * 2.4, Color(color, 0.22 * ma))
-		draw_circle(p, rr, Color(1.0, 0.94, 0.70, 0.95 * ma))
+		draw_circle(p, rr * 2.6, Color(color, 0.3 * ma))
+		draw_circle(p, rr, Color(1.0, 0.94, 0.70, ma))
