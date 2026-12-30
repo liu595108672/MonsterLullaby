@@ -3,7 +3,7 @@ extends RefCounted
 
 ## 全局数值与内容表。所有平衡性参数集中在这里，调手感只改这个文件。
 
-const RUN_TIME := 480.0      # 一局时长（秒），到点刷 Boss，击杀 Boss 通关
+const RUN_TIME := 300.0      # 一局时长（秒），到点刷 Boss，击杀 Boss 通关
 const WEAPON_SLOTS := 6      # 最多携带武器数
 const COIN_REWARD_MULT := 2.0  # 魂晶拾取收益倍率（v0.14.1：单局奖励翻倍）
 

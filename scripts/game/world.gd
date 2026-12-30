@@ -43,7 +43,7 @@ var current_cards: Array = []
 var boss: Enemy = null
 var boss_spawned := false
 var boss_defeated := false
-var elite_timer := 95.0
+var elite_timer := 60.0
 var spawn_timer := 0.9
 
 var hp_mult := 1.0
@@ -103,7 +103,7 @@ func _ready() -> void:
 	godmode = OS.get_cmdline_args().has("--godmode")
 	_test_actives = OS.get_cmdline_args().has("--actives")
 	no_levelup = OS.get_cmdline_args().has("--nolevelup")
-	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=480 到点退出
+	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=300 到点退出
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--hero="):
 			hero_id = a.split("=")[1]
@@ -414,10 +414,12 @@ func _separate() -> void:
 
 func _update_difficulty() -> void:
 	var t := clampf(elapsed, 0.0, run_time)
+	var p := t / run_time
+	# 血量按实际分钟推进：5 分钟一局的前 5 分钟与旧 8 分钟版完全一致（终盘 2.62×）
 	var minutes := t / 60.0
 	hp_mult = (1.0 + minutes * 0.28 + pow(minutes, 1.7) * 0.014) * float(map_data["hp_mult"])
-	speed_mult = 1.0 + clampf(t / run_time, 0.0, 1.0) * 0.16
-	spawn_interval = lerpf(0.72, 0.36, clampf(t / run_time, 0.0, 1.0))
+	speed_mult = 1.0 + p * 0.16
+	spawn_interval = lerpf(0.72, 0.36, p)
 
 
 ## 当前存活的普通敌人数量：精英与 BOSS 不占上限名额（也不受上限限制）
@@ -436,14 +438,16 @@ func _update_spawner(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = spawn_interval
-		var batch := 2 + int(elapsed / 105.0)
+		# 每波只数随进度加：开局 2 只，之后每约 22% 进度 +1，末段 6 只/波
+		var batch := 2 + int(clampf(elapsed / run_time, 0.0, 1.0) * 4.6)
 		for i in batch:
 			if _normal_enemy_count() < max_enemies:
 				_spawn_random()
 
+	# 每 60 秒一只精英：5 分钟一局共 4 只（与 8 分钟版的 4 只持平），最后一只在 BOSS 前 60 秒
 	elite_timer -= delta
 	if elite_timer <= 0.0:
-		elite_timer = 100.0
+		elite_timer = 60.0
 		_spawn_elite()
 
 

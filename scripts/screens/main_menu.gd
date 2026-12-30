@@ -90,7 +90,7 @@ func _build() -> void:
 	var best := UITheme.label("最佳生存 %s" % UITheme.format_time(GameData.best_time), 17, Color(0.82, 0.76, 0.65))
 	info.add_child(best)
 
-	var ver := UITheme.label("v0.17 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
+	var ver := UITheme.label("v0.17.1 · Godot 4.7 · 自动攻击 / 站桩也能打赢前面的怪", 13, Color(0.55, 0.50, 0.44))
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-460, -46)
 	ver.custom_minimum_size = Vector2(420, 0)
@@ -187,7 +187,7 @@ func _build_help() -> void:
 		["升级", "拾取蓝色经验宝石，升级后三选一（键盘 1 / 2 / 3 或点击）。"],
 		["武器", "最多带 6 把武器，每把 5 级；被动最多叠 5 级。"],
 		["魂晶", "击杀掉落的金色结晶，局末结算，可在圣坛买永久强化。"],
-		["通关", "撑过 8 分钟，击杀从地里爬出来的 BOSS。"],
+		["通关", "撑过 5 分钟，击杀从地里爬出来的 BOSS。"],
 		["暂停", "ESC，可随时继续或放弃本局。"],
 	]
 	for t in tips:
