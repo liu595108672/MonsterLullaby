@@ -289,6 +289,7 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
+	queue_redraw()   # 影子层不再画我了（已出列），倒地演出期由自己补上影子
 	world.on_enemy_died(self)
 	if pose != null:
 		pose.death()
@@ -299,14 +300,20 @@ func _die() -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, radius * 1.05, Color(0.0, 0.0, 0.0, 0.28))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if is_elite:
-		# 精英标记：脚下的暗红椭圆光环
-		draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.46))
-		draw_circle(Vector2.ZERO, radius * 1.85, Color(0.55, 0.12, 0.10, 0.18))
-		draw_arc(Vector2.ZERO, radius * 1.85, 0.0, TAU, 32, Color(0.80, 0.26, 0.22, 0.55), 2.0)
+	# 存活怪的影子/精英环统一画在 world 根节点的影子层（所有怪合成一个画布项省批次）；
+	# 这里只补两处：倒地演出期（影子不能凭空消失）和没贴图的占位怪。
+	if dead:
+		draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
+		draw_circle(Vector2.ZERO, radius * 1.05, Color(0.0, 0.0, 0.0, 0.28))
+		if is_elite:
+			draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.46))
+			draw_circle(Vector2.ZERO, radius * 1.85, Color(0.55, 0.12, 0.10, 0.18))
+			draw_arc(Vector2.ZERO, radius * 1.85, 0.0, TAU, 32, Color(0.80, 0.26, 0.22, 0.55), 2.0)
+			draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	if _placeholder:
+		draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
+		draw_circle(Vector2.ZERO, radius * 1.05, Color(0.0, 0.0, 0.0, 0.28))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_circle(Vector2(0, -radius * 1.6), radius, _tint.darkened(0.2))

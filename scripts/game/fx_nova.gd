@@ -25,13 +25,15 @@ var fade_t := -1.0       # >= 0：进入余晖阶段
 var hit_ids: Dictionary = {}
 var _hit_acc := 0.0      # 扫伤按 ~30Hz 走：大半径 nova 每帧扫全场格子太贵，环带按间隔扩够宽不漏怪
 var _hit_buf: Array = [] # 近邻查询复用缓冲（neighbors_buf 填充）
+var _vm := 1.0           # 视觉尺寸系数（画质降档时只缩绘制；伤害判定按原 max_radius/r 走）
 
 
 func _init() -> void:
 	material = GameContent.fx_material()
 
 
-func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_speed: float, p_color: Color, p_style: String = "") -> void:
+func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_speed: float, p_color: Color, p_style: String = "",
+		p_visual_mult: float = 1.0) -> void:
 	world = p_world
 	position = pos
 	damage = p_damage
@@ -39,6 +41,7 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_spee
 	speed = p_speed
 	color = p_color
 	style = p_style
+	_vm = p_visual_mult
 	z_index = 24
 	for i in 14:
 		spikes.append({"a": TAU * float(i) / 14.0 + randf_range(-0.15, 0.15), "len": randf_range(0.14, 0.30), "w": randf_range(0.025, 0.06)})
@@ -107,15 +110,17 @@ func _damage_ring() -> void:
 
 
 func _draw() -> void:
+	# 视觉尺寸系数一次性套进绘制变换：降档时整团光等比缩小，判定逻辑（_damage_ring）不受影响
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _vm)
 	if fade_t >= 0.0:
 		# 余晖：主环停在最大半径上慢慢熄灭
 		var kf := fade_t / FADE
 		var af := 1.0 - kf
 		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 56, Color(color, 0.45 * af), 8.0 * af + 1.5)
 		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.28 * af), 2.5)
-		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
+		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(_vm, 0.5 * _vm))
 		draw_circle(Vector2.ZERO, max_radius * 0.9, Color(color, 0.14 * af))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _vm)
 		return
 	var k := clampf(r / maxf(max_radius, 1.0), 0.0, 1.0)
 	var alpha := (1.0 - k) * 0.9
@@ -125,11 +130,11 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, max_radius * 0.68 * (0.35 + 0.65 * fk), Color(1.0, 1.0, 1.0, 0.9 * (1.0 - fk)))
 		draw_circle(Vector2.ZERO, max_radius * 0.38 * (0.35 + 0.65 * fk), Color(color.lightened(0.4), 0.95 * (1.0 - fk)))
 	# 贴地光斑（随环一起长大，罩得比环更大更亮）
-	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.5))
+	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(_vm, 0.5 * _vm))
 	draw_circle(Vector2.ZERO, r * 1.10, Color(color, 0.13 * alpha))
 	draw_arc(Vector2.ZERO, r * 0.95, 0.0, TAU, 44, Color(color, 0.34 * alpha), 6.0)
 	draw_arc(Vector2.ZERO, r * 1.15, 0.0, TAU, 44, Color(color, 0.18 * alpha), 3.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _vm)
 	# 旋转放射光线：从中心伸到环外，随扩散慢慢转
 	var rot := r * 0.004
 	for ray in rays:

@@ -25,6 +25,7 @@ var boss_name: Label
 var banner_title: Label
 var banner_sub: Label
 var toast_label: Label
+var fps_label: Label
 var hurt_rect: TextureRect
 var _banner_tween: Tween
 var _toast_tween: Tween
@@ -230,6 +231,15 @@ func _build() -> void:
 	toast_label.modulate.a = 0.0
 	add_child(toast_label)
 
+	# FPS/画质档读数：Web 版与 --showfps 时可见，验证性能用
+	fps_label = UITheme.label("", 13, Color(0.78, 0.74, 0.62))
+	fps_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fps_label.position = Vector2(-130, -26)
+	fps_label.custom_minimum_size = Vector2(120, 18)
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps_label.visible = false
+	add_child(fps_label)
+
 
 func _make_bar(fill: Color, border: Color, w: int, h: int) -> ProgressBar:
 	var bar := ProgressBar.new()
@@ -275,6 +285,17 @@ func set_endless_stats(elapsed: float, wave: int, kills: int, gold: int, stage_n
 
 func set_kills(k: int) -> void:
 	kills_label.text = "击杀 %d" % k
+
+
+## FPS/画质档读数（右下角，set_fps_visible 打开才显示）
+func set_fps_visible(on: bool) -> void:
+	fps_label.visible = on
+
+
+func set_fps(fps: int, tier: int) -> void:
+	if not fps_label.visible:
+		return
+	fps_label.text = "%d FPS%s" % [fps, "" if tier == 0 else " · 画质%d" % tier]
 
 
 func set_boss(ratio: float, boss_name_text: String) -> void:

@@ -5,9 +5,10 @@ extends Node2D
 
 const CELL := 80.0
 const MAX_ENEMIES := 150      # 普通敌人同屏上限：到顶后不再刷新普通怪；精英与 BOSS 不受限
-const MAX_PICKUPS := 300
+const MAX_PICKUPS := 200      # 掉落上限：满员后新掉落并入最近的同类（不丢奖励），200 个节点比 300 省一截
 const MAX_PROJECTILES := 140  # 在场弹道上限：主要弹道（玩家武器/星盘）不受限，衍生的（回响/分裂）满了就舍弃
-const FX_MAX_NODES := 240     # 同屏特效节点软上限：超了以后非关键特效（碎屑/火花/环）跳过生成，读得懂的关键特效照常
+# 同屏特效节点软上限：超了以后非关键特效（碎屑/火花/环）跳过生成。数值由画质分档驱动（见 _set_quality）
+const FX_MAX_TIERS := [240, 150, 90]
 
 var hero_id := "knight"
 var max_enemies := MAX_ENEMIES   # 普通敌人上限（--cap=N 可临时改，验收用）
@@ -24,6 +25,7 @@ var bg_layer: CanvasLayer
 var bg_rect: TextureRect
 var bg_fallback: ColorRect
 var bg_tint: ColorRect
+var vig_rect: ColorRect         # 暗角层（带 shader）：降档时整体隐藏，省一层全屏片元
 var bg_tex_size := Vector2(512, 512)
 var fx_root: Node2D
 var ui_layer: CanvasLayer
@@ -74,6 +76,17 @@ var _deferred: Array = []   # 游戏时钟延时事件：暂停/选卡时不流�
 var autoplay := false
 var godmode := false
 var _hud_gear_dirty := true   # 武器/被动/主动栏有变化时置位，_process 里按需重建
+# ---- 自适应画质：按实测帧率分档降/升特效负载（弱机保帧率、强机满特效）
+var _q_tier := 0              # 0 满档 / 1 降档 / 2 再降
+var _q_fx_base := 1.0         # 本局起始 fx_scale（触屏设备开局自带 0.55）
+var _q_t0 := 0                # 真实时钟采样窗口起点
+var _q_frames := 0
+var _q_low_t := 0.0           # 低帧已持续秒数（连续 2s <48fps 降一档）
+var _q_high_t := 0.0          # 高帧已持续秒数（连续 6s >57fps 升回一档）
+var fx_max_nodes := 240       # 特效软上限（随档位）
+var _fx_size_mult := 1.0      # 大特效的视觉尺寸系数（只缩观感，不动伤害判定半径）
+var _show_fps := false
+var _fps_timer := 0.0
 # ---- --prof：逐段物理帧耗时统计（验收/性能定位用；见 _physics_process 里的采样）
 var _prof := false
 var _prof_acc := {"cleanup": 0.0, "grid": 0.0, "tick": 0.0, "separate": 0.0, "recycle": 0.0, "slow": 0.0, "frame": 0.0, "proc": 0.0, "gear": 0.0}
@@ -118,6 +131,8 @@ func _ready() -> void:
 	autoplay = OS.get_cmdline_args().has("--autoplay")
 	godmode = OS.get_cmdline_args().has("--godmode")
 	_prof = OS.get_cmdline_args().has("--prof")
+	_show_fps = OS.has_feature("web") or OS.get_cmdline_args().has("--showfps")
+	_q_fx_base = GameData.fx_scale   # 触屏设备开局自带 0.55，档位在此基础上浮动
 	_test_actives = OS.get_cmdline_args().has("--actives")
 	no_levelup = OS.get_cmdline_args().has("--nolevelup")
 	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=300 到点退出
@@ -227,6 +242,7 @@ func _build_background() -> void:
 	var vig := ColorRect.new()
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vig_rect = vig
 	var shader_path := "res://assets/shaders/vignette.gdshader"
 	if ResourceLoader.exists(shader_path):
 		var mat := ShaderMaterial.new()
@@ -299,11 +315,13 @@ func _build_ui() -> void:
 	hud.set_active(_active_slots())
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
+	hud.set_fps_visible(_show_fps)
 
 
 # ------------------------------------------------------------------ 主循环
 func _process(delta: float) -> void:
 	var pw := Time.get_ticks_usec() if _prof else 0
+	_sample_quality(delta)
 	_tick_hitstop()
 	if _sim_quit_at > 0.0 and elapsed >= _sim_quit_at:
 		Engine.time_scale = 1.0
@@ -314,6 +332,10 @@ func _process(delta: float) -> void:
 		text_timer = 0.0
 		text_budget = maxi(1, int(10.0 * GameData.fx_scale))
 		shard_budget = maxi(1, int(16.0 * GameData.fx_scale))
+	_fps_timer += delta
+	if _fps_timer >= 0.5:
+		_fps_timer = 0.0
+		hud.set_fps(Engine.get_frames_per_second(), _q_tier)
 	say_cd = maxf(0.0, say_cd - delta)
 	active_cd = maxf(0.0, active_cd - delta)
 	_update_hero_skills(delta)
@@ -393,6 +415,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if state != "playing":
 		return
+	queue_redraw()   # 影子层：所有怪的脚下阴影/精英环画在根节点这一个画布项里（省 N 个 item + 批次）
 	var t0 := Time.get_ticks_usec() if _prof else 0
 	_cleanup_lists()
 	_rebuild_grid()
@@ -458,6 +481,25 @@ func _recycle_far() -> void:
 		e.knock = Vector2.ZERO
 		recycled += 1
 		moved += 1
+
+
+## 影子层：所有存活怪的脚下阴影 + 精英光环画在根节点一个画布项里。
+## 逐怪一个 item 时 compat 渲染器要逐项处理/合批；合成一项后同样的图元只过一次状态机。
+## 倒地演出期（dead=true，已从列表摘除）和没贴图的占位怪由 enemy 自己补画。
+func _draw() -> void:
+	var any := false
+	for e in enemies:
+		if not is_instance_valid(e) or bool(e.get("dead")) or bool(e.get("_placeholder")):
+			continue
+		var er: float = float(e.get("radius"))
+		draw_set_transform(Vector2(e.position.x, e.position.y + 2.0), 0.0, Vector2(1.0, 0.42))
+		draw_circle(Vector2.ZERO, er * 1.05, Color(0.0, 0.0, 0.0, 0.28))
+		if bool(e.get("is_elite")):
+			draw_circle(Vector2.ZERO, er * 1.85, Color(0.55, 0.12, 0.10, 0.18))
+			draw_arc(Vector2.ZERO, er * 1.85, 0.0, TAU, 32, Color(0.80, 0.26, 0.22, 0.55), 2.0)
+		any = true
+	if any:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _cleanup_lists() -> void:
@@ -960,7 +1002,7 @@ func spawn_hit_shards(pos: Vector2, from_pos: Vector2, color: Color) -> void:
 func spawn_crit_burst(pos: Vector2, color: Color) -> void:
 	var star := FXRing.new()
 	fx_root.add_child(star)
-	star.setup(pos, 20.0, 74.0, 0.24, Color(1.0, 0.88, 0.56))
+	star.setup(pos, 20.0, 74.0 * _fx_size_mult, 0.24, Color(1.0, 0.88, 0.56))
 	star.star = true
 	spawn_shards(pos, color.lightened(0.35), 12, 200.0, 420.0, Vector2.INF, TAU, 0.0, 1.2)
 
@@ -975,10 +1017,11 @@ func spawn_shards(pos: Vector2, color: Color, count: int, speed_min: float, spee
 
 
 ## 打击点的爆闪组合（FXBurst）：白闪 + 双冲击环 + 放射光线 + 贴地光斑。strong=true 更大更久。
+## 尺寸乘画质档系数（纯视觉，伤害由调用方结算）。
 func spawn_burst(pos: Vector2, color: Color, radius: float, strong: bool = false) -> void:
 	var fx := FXBurst.new()
 	fx_root.add_child(fx)
-	fx.setup(pos, color, radius, strong)
+	fx.setup(pos, color, radius * _fx_size_mult, strong)
 
 
 func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Color, width: float = 4.0, squash: float = 1.0,
@@ -987,7 +1030,7 @@ func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Colo
 		return
 	var fx := FXRing.new()
 	fx_root.add_child(fx)
-	fx.setup(pos, r0, r1, duration, color, width, squash)
+	fx.setup(pos, r0, r1 * _fx_size_mult, duration, color, width, squash)
 	if ground:
 		fx.z_index = -9   # 贴地：压在敌人脚下
 
@@ -1040,6 +1083,56 @@ func _tick_hitstop() -> void:
 		_stop_until = 0
 		Engine.time_scale = _base_time_scale
 		_hitstop_cd_until = Time.get_ticks_msec() + HITSTOP_CD_MS
+
+
+## 画质分档采样：真实时钟统计帧率，连续 2 秒 <48fps 降一档、连续 6 秒 >57fps 升回一档。
+## 满场怪 + 满屏特效时逐级退（特效预算 → 大特效尺寸 → 尘埃/暗角整层），先把观感磨掉、保住帧率。
+func _sample_quality(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	if _q_t0 <= 0:
+		_q_t0 = now
+		_q_frames = 0
+		return
+	_q_frames += 1
+	var wall_ms := now - _q_t0
+	if wall_ms < 1000:
+		return
+	var fps := float(_q_frames) * 1000.0 / float(wall_ms)
+	_q_t0 = now
+	_q_frames = 0
+	if fps < 48.0:
+		_q_low_t += float(wall_ms) / 1000.0
+		_q_high_t = 0.0
+		if _q_low_t >= 2.0 and _q_tier < FX_MAX_TIERS.size() - 1:
+			_set_quality(_q_tier + 1)
+	else:
+		_q_low_t = 0.0
+		if fps > 57.0:
+			_q_high_t += float(wall_ms) / 1000.0
+			if _q_high_t >= 6.0 and _q_tier > 0:
+				_set_quality(_q_tier - 1)
+		else:
+			_q_high_t = 0.0
+
+
+## 应用画质档位：只动观感参数（特效预算/尺寸/尘埃/暗角），不动伤害与判定
+func _set_quality(t: int) -> void:
+	_q_tier = t
+	match t:
+		1:
+			GameData.fx_scale = _q_fx_base * 0.6
+			_fx_size_mult = 0.85
+		2:
+			GameData.fx_scale = _q_fx_base * 0.4
+			_fx_size_mult = 0.7
+		_:
+			GameData.fx_scale = _q_fx_base
+			_fx_size_mult = 1.0
+	fx_max_nodes = int(FX_MAX_TIERS[t])
+	if dust != null:
+		dust.visible = t < 2
+	if vig_rect != null:
+		vig_rect.visible = t < 1
 
 
 # ------------------------------------------------ 游戏时钟延时事件
@@ -1173,7 +1266,7 @@ func spawn_slash(pos: Vector2, angle: float, radius: float, arc: float, damage: 
 func spawn_nova(pos: Vector2, damage: float, radius: float, speed: float, color: Color) -> void:
 	var fx := FXNova.new()
 	fx_root.add_child(fx)
-	fx.setup(self, pos, damage, radius, speed, color)
+	fx.setup(self, pos, damage, radius, speed, color, "", _fx_size_mult)   # 尺寸系数只缩绘制，伤害判定按原半径
 	shake = maxf(shake, 4.0)
 
 
@@ -1241,13 +1334,14 @@ func _count_projectiles() -> int:
 
 
 ## 特效软预算：非关键特效在节点超员时跳过，防止满场怪时 fx_root 无限膨胀（每帧重画 + 反复建删节点）。
+## 上限随画质档位变化（fx_max_nodes），弱机上自动收得更紧。
 func _fx_over_budget() -> bool:
 	var n := 0
 	for c in fx_root.get_children():
 		if c is Projectile:
 			continue
 		n += 1
-		if n > FX_MAX_NODES:
+		if n > fx_max_nodes:
 			return true
 	return false
 

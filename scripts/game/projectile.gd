@@ -31,6 +31,7 @@ var procs := true                    # 是否触发被动效果（衍生弹道�
 var trail_pts: PackedVector2Array = PackedVector2Array()
 var _hit_acc := 0.0                  # 命中判定按 ~30Hz 走：满屏上百只弹道时省一半的近邻查询
 var _hit_buf: Array = []             # 近邻查询复用缓冲（neighbors_buf 填充）
+var _trail_max := 9                  # 拖尾点数上限：画质降档时缩短（每帧少画一半线段）
 
 var sprite: Sprite2D
 
@@ -75,6 +76,8 @@ func setup(cfg: Dictionary, p_player: Player) -> void:
 			sprite.scale = Vector2(sc, sc)
 	sprite.modulate = tint
 	add_child(sprite)
+	# 生成时的画质档位决定拖尾长度（弹道都是短命的，不用追帧更新）
+	_trail_max = 9 if GameData.fx_scale > 0.8 else (6 if GameData.fx_scale > 0.45 else 4)
 	trail_pts.append(position)
 
 
@@ -102,8 +105,8 @@ func _process(delta: float) -> void:
 	# 拖尾按距离采样：每挪动 7 像素记一个点，快慢弹道的尾巴长度一致
 	if trail_pts.is_empty() or position.distance_squared_to(trail_pts[0]) > 49.0:
 		trail_pts.insert(0, position)
-		if trail_pts.size() > 9:
-			trail_pts.resize(9)
+		if trail_pts.size() > _trail_max:
+			trail_pts.resize(_trail_max)
 	# 回旋镖飞满射程才折返（原先 returning 在生成时就为 true，导致匕首第一帧
 	# 判定 "离玩家 0px < 26" 直接消失——攻击动作有、伤害永远为零）
 	if boomerang and range_limit > 0.0 and not returning and travelled >= range_limit:
