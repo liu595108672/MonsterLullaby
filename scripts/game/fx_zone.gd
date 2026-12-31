@@ -33,9 +33,9 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_dura
 	color = p_color
 	seed_offset = randf() * 10.0
 	z_index = 4
-	for i in 12:
+	for i in 8:
 		motes.append({"a": randf() * TAU, "rr": randf_range(0.2, 0.95), "ph": randf(), "sp": randf_range(0.22, 0.5), "r": randf_range(2.2, 4.4)})
-	wisps = [{"a": randf() * TAU, "ph": 0.0}, {"a": randf() * TAU, "ph": 0.4}, {"a": randf() * TAU, "ph": 0.75}]
+	wisps = [{"a": randf() * TAU, "ph": 0.0}, {"a": randf() * TAU, "ph": 0.55}]
 	# 持续粒子发射器：领域里不断飘出余烬 / 水泡（收尾前停止发射）
 	var pt := CPUParticles2D.new()
 	pt.material = GameContent.fx_material()
@@ -105,10 +105,10 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius * 0.45 * (1.0 + 0.05 * pulse), Color(color, 0.12 * fade * (0.6 + 0.4 * pulse)))
 	draw_circle(Vector2.ZERO, radius * 0.22, Color(1.0, 1.0, 1.0, 0.07 * fade * (0.5 + 0.5 * pulse)))
 	# 双向旋转虚线弧（外缘 + 内缘反向转）
-	_dashed_arc(radius + wob, elapsed * 0.9 + seed_offset, 12, Color(color, 0.7 * fade), 3.0)
-	_dashed_arc(radius * 0.66, -elapsed * 1.3 + seed_offset, 9, Color(color.lightened(0.2), 0.45 * fade), 2.2)
+	_dashed_arc(radius + wob, elapsed * 0.9 + seed_offset, 8, Color(color, 0.7 * fade), 3.0)
+	_dashed_arc(radius * 0.66, -elapsed * 1.3 + seed_offset, 6, Color(color.lightened(0.2), 0.45 * fade), 2.2)
 	# 主环
-	draw_arc(Vector2.ZERO, radius + wob, 0.0, TAU, 40, Color(color, 0.65 * fade), 3.0)
+	draw_arc(Vector2.ZERO, radius + wob, 0.0, TAU, 28, Color(color, 0.65 * fade), 3.0)
 	# 上升光点：从领域里飘起来，越升越小越淡
 	for m in motes:
 		var h := fmod(float(m["ph"]) + elapsed * float(m["sp"]), 1.0)
@@ -127,7 +127,7 @@ func _draw() -> void:
 		draw_rect(Rect2(bp.x - 2.0, bp.y - 6.0 - h2 * 42.0, 4.0, 26.0), Color(color.lightened(0.35), 0.38 * wa))
 		draw_rect(Rect2(bp.x - 0.7, bp.y - 6.0 - h2 * 42.0, 1.4, 26.0), Color(1.0, 1.0, 1.0, 0.45 * wa))
 	# 边缘光点（原有的保留）
-	for i in 5:
+	for i in 4:
 		var a := elapsed * 1.6 + float(i) * TAU / 5.0 + seed_offset
 		var p := Vector2(cos(a), sin(a)) * radius * 0.62
 		draw_circle(p, 4.0 + sin(elapsed * 5.0 + i) * 1.5, Color(1, 1, 1, 0.25 * fade))

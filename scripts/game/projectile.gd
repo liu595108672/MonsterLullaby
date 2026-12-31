@@ -130,13 +130,13 @@ func _process(delta: float) -> void:
 func _check_hits(query_r: float) -> void:
 	var near: Array = world.neighbors_buf(position, query_r, _hit_buf)
 	for e in near:
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var key: int = e.get_instance_id()
 		if hit_ids.has(key):
 			continue
 		var dist: float = position.distance_to(e.position)
-		if dist > radius + float(e.get("radius")):
+		if dist > radius + e.radius:
 			continue
 		hit_ids[key] = true
 		world.damage_enemy(e, damage, position, 70.0, procs, hit_color)

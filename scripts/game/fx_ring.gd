@@ -75,6 +75,6 @@ func _draw() -> void:
 		draw_line(Vector2(-r * 0.22, 0.0), Vector2(r * 0.22, 0.0), Color(color, a * 0.7), 1.5)
 		draw_line(Vector2(0.0, -r * 0.22), Vector2(0.0, r * 0.22), Color(color, a * 0.7), 1.5)
 	else:
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, a), width * (1.0 - 0.5 * k))
-		draw_arc(Vector2.ZERO, r * 0.9, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.5 * a), maxf(1.2, width * 0.35))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(color, a), width * (1.0 - 0.5 * k))
+		draw_arc(Vector2.ZERO, r * 0.9, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.5 * a), maxf(1.2, width * 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

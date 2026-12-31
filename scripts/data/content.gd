@@ -19,7 +19,7 @@ const ENDLESS_STAGE_MAPS := ["dungeon", "grave", "abyss"]
 #   （lv22+）设计的，而无尽第 10 波（3 分钟）玩家还只有 lv14 左右，不打折根本打不动
 #   移速倍率 = 1 + SPEED_STEP*x（封顶 +25%）
 #   刷怪间隔 0.72 → INTERVAL_MIN 秒（RAMP_WAVES 波压满）；每波只数 2 → BATCH_MAX（每波 +BATCH_STEP）
-#   普通怪同屏上限 150 → CAP_MAX（每波 +CAP_STEP）
+#   普通怪同屏上限 120 → CAP_MAX（每波 +CAP_STEP；v0.20.2 性能取舍：150/220 压不满帧的设备吃不消）
 const ENDLESS_HP_FLAT := 0.06
 const ENDLESS_HP_POW := 0.0028
 const ENDLESS_STAGE_STEP := 0.18
@@ -31,9 +31,9 @@ const ENDLESS_SPAWN_INTERVAL_MIN := 0.30
 const ENDLESS_SPAWN_RAMP_WAVES := 45.0
 const ENDLESS_BATCH_STEP := 0.24
 const ENDLESS_BATCH_MAX := 10
-const ENDLESS_CAP_BASE := 150
-const ENDLESS_CAP_STEP := 2
-const ENDLESS_CAP_MAX := 220
+const ENDLESS_CAP_BASE := 120
+const ENDLESS_CAP_STEP := 1
+const ENDLESS_CAP_MAX := 160
 
 # ---------------------------------------------------------------- 角色
 const HEROES := {

@@ -43,10 +43,10 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_spee
 	style = p_style
 	_vm = p_visual_mult
 	z_index = 24
-	for i in 14:
-		spikes.append({"a": TAU * float(i) / 14.0 + randf_range(-0.15, 0.15), "len": randf_range(0.14, 0.30), "w": randf_range(0.025, 0.06)})
 	for i in 10:
-		rays.append({"a": TAU * float(i) / 10.0 + randf_range(-0.22, 0.22), "len": randf_range(0.55, 1.0), "w": randf_range(3.2, 6.2)})
+		spikes.append({"a": TAU * float(i) / 10.0 + randf_range(-0.15, 0.15), "len": randf_range(0.14, 0.30), "w": randf_range(0.025, 0.06)})
+	for i in 7:
+		rays.append({"a": TAU * float(i) / 7.0 + randf_range(-0.22, 0.22), "len": randf_range(0.55, 1.0), "w": randf_range(3.2, 6.2)})
 	# 起爆粒子：一圈火花从中心炸出去
 	var pt := CPUParticles2D.new()
 	pt.material = GameContent.fx_material()
@@ -67,7 +67,7 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_spee
 	pt.emitting = true
 	add_child(pt)
 
-	for i in 12:
+	for i in 8:
 		dots.append({"a": TAU * float(i) / 12.0 + randf_range(-0.1, 0.1), "sp": randf_range(0.85, 1.3)})
 
 
@@ -94,14 +94,14 @@ func _damage_ring() -> void:
 		return
 	var near: Array = world.neighbors_buf(position, r + 40.0, _hit_buf)
 	for e in near:
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var key: int = e.get_instance_id()
 		if hit_ids.has(key):
 			continue
 		var d: float = position.distance_to(e.position)
 		# prev_r 是上一次判定的环半径：环带盖住两次判定之间扫过的整圈，30Hz 也不漏怪
-		if d <= r + float(e.get("radius")) and d >= prev_r - float(e.get("radius")) - 20.0:
+		if d <= r + e.radius and d >= prev_r - e.radius - 20.0:
 			hit_ids[key] = true
 			world.damage_enemy(e, damage, position, knock, true, color)
 			if slow > 0.0 and e.has_method("chill"):
@@ -116,8 +116,8 @@ func _draw() -> void:
 		# 余晖：主环停在最大半径上慢慢熄灭
 		var kf := fade_t / FADE
 		var af := 1.0 - kf
-		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 56, Color(color, 0.45 * af), 8.0 * af + 1.5)
-		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.28 * af), 2.5)
+		draw_arc(Vector2.ZERO, max_radius, 0.0, TAU, 40, Color(color, 0.45 * af), 8.0 * af + 1.5)
+		draw_arc(Vector2.ZERO, max_radius * 0.88, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.28 * af), 2.5)
 		draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(_vm, 0.5 * _vm))
 		draw_circle(Vector2.ZERO, max_radius * 0.9, Color(color, 0.14 * af))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _vm)
@@ -132,8 +132,8 @@ func _draw() -> void:
 	# 贴地光斑（随环一起长大，罩得比环更大更亮）
 	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(_vm, 0.5 * _vm))
 	draw_circle(Vector2.ZERO, r * 1.10, Color(color, 0.13 * alpha))
-	draw_arc(Vector2.ZERO, r * 0.95, 0.0, TAU, 44, Color(color, 0.34 * alpha), 6.0)
-	draw_arc(Vector2.ZERO, r * 1.15, 0.0, TAU, 44, Color(color, 0.18 * alpha), 3.0)
+	draw_arc(Vector2.ZERO, r * 0.95, 0.0, TAU, 32, Color(color, 0.34 * alpha), 6.0)
+	draw_arc(Vector2.ZERO, r * 1.15, 0.0, TAU, 32, Color(color, 0.18 * alpha), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _vm)
 	# 旋转放射光线：从中心伸到环外，随扩散慢慢转
 	var rot := r * 0.004
@@ -161,9 +161,9 @@ func _draw() -> void:
 			draw_line(p, sd * r * (1.0 + ln), Color(color, alpha * 0.8), w * float(sp["w"]) * 3.2 + 1.2)
 			draw_line(sd * r * (1.0 + ln * 0.35), sd * r * (1.0 + ln * 0.8), Color(1.0, 0.97, 0.90, alpha * 0.55), 1.5)
 	# 三重冲击环
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(color, alpha), w)
-	draw_arc(Vector2.ZERO, r * 0.86, 0.0, TAU, 56, Color(1.0, 0.92, 0.75, alpha * 0.8), 4.0)
-	draw_arc(Vector2.ZERO, r * 1.12, 0.0, TAU, 56, Color(color, alpha * 0.45), 3.5)
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(color, alpha), w)
+	draw_arc(Vector2.ZERO, r * 0.86, 0.0, TAU, 40, Color(1.0, 0.92, 0.75, alpha * 0.8), 4.0)
+	draw_arc(Vector2.ZERO, r * 1.12, 0.0, TAU, 40, Color(color, alpha * 0.45), 3.5)
 	# 环上流光
 	for d in dots:
 		var da: float = float(d["a"]) + r * 0.006 * float(d["sp"])

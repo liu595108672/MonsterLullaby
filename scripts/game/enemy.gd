@@ -28,6 +28,17 @@ var wobble := 0.0
 var _placeholder := false
 var _tint := Color.WHITE
 var _body_h := 36.0
+# ---- setup 时缓存的行为/外观参数（每帧 200 只怪 ×60Hz 查 Dictionary 太贵）
+var _erratic := 0.0
+var _ghost := false
+var _pose_phase := 0   # 动作 LOD 分帧计数（T2 档隔帧更新 pose）
+
+const TINT_FLASH := Color(1.85, 1.72, 1.58)
+const TINT_WINDUP := Color(1.32, 0.92, 0.84)
+const TINT_P2 := Color(1.22, 0.84, 0.80)
+const TINT_ELITE := Color(1.16, 0.94, 0.92)
+const TINT_BURN := Color(1.30, 0.86, 0.62)
+const TINT_CHILL := Color(0.76, 0.92, 1.26)
 
 # ---- 状态（由 world.damage_enemy 的被动触发写入；持续伤害不暴击、不击退、不再触发被动）
 var burn_t := 0.0
@@ -56,6 +67,8 @@ func setup(p_world: Node, p_key: String, pos: Vector2, elite: bool, hp_mult: flo
 	is_boss = bool(data.get("boss", false))
 	is_elite = elite and not is_boss
 	_tint = tint
+	_erratic = float(data.get("erratic", 0.0))
+	_ghost = bool(data.get("ghost", false))
 
 	hp = float(data["hp"]) * hp_mult
 	damage = float(data["damage"]) * (1.0 + (hp_mult - 1.0) * 0.35)
@@ -114,8 +127,8 @@ func tick(delta: float) -> void:
 		var r := _boss_ai(delta, dir, dist)
 		move_speed = r
 
-	if float(data.get("erratic", 0.0)) > 0.0:
-		dir = dir.rotated(sin(t * 3.1 + wobble) * 0.5 * float(data["erratic"]))
+	if _erratic > 0.0:
+		dir = dir.rotated(sin(t * 3.1 + wobble) * 0.5 * _erratic)
 
 	knock = knock.lerp(Vector2.ZERO, minf(1.0, 7.0 * delta))
 	position += (dir * move_speed + knock) * delta
@@ -166,25 +179,36 @@ func _boss_ai(delta: float, dir: Vector2, dist: float) -> float:
 func _animate(delta: float, dir: Vector2) -> void:
 	if pose == null:
 		return
+	# 动作 LOD：屏外怪直接不更新纸偶——渲染端本来就把它剔了，动画冻在原地玩家看不见；
+	# 走回屏内的第一帧恢复动画（姿态差一帧无人能察觉）。T2 档再全场隔帧 30Hz。
+	if not world._vis_rect.has_point(position):
+		return
+	var step: int = world._pose_step
+	if step > 1:
+		_pose_phase += 1
+		if _pose_phase < step:
+			return
+		_pose_phase = 0
+		delta *= float(step)   # 跳过的时长补进动画钟，步频/相位不丢
 	var ratio := clampf(speed * move_mult / 170.0, 0.0, 1.0)
 	var moving := move_mult > 0.15
 	pose.tick(delta, moving, ratio, dir.x)
 	var tint := _tint
 	if flash > 0.0:
-		tint = Color(1.85, 1.72, 1.58)
+		tint = TINT_FLASH
 	elif is_boss and boss_state == "windup":
-		tint = Color(1.32, 0.92, 0.84)
+		tint = TINT_WINDUP
 	elif is_boss and phase2:
-		tint = Color(1.22, 0.84, 0.80)   # 二阶段常驻怒色
+		tint = TINT_P2   # 二阶段常驻怒色
 	elif is_elite:
-		tint = tint * Color(1.16, 0.94, 0.92)
+		tint = tint * TINT_ELITE
 	# 状态染色：点燃偏暖、冰缓偏冷
 	if burn_t > 0.0:
-		tint = tint * Color(1.30, 0.86, 0.62)
+		tint = tint * TINT_BURN
 	if chill_t > 0.0:
-		tint = tint * Color(0.76, 0.92, 1.26)
+		tint = tint * TINT_CHILL
 	pose.modulate = tint
-	if bool(data.get("ghost", false)):
+	if _ghost:
 		pose.modulate.a = 0.62 + 0.18 * sin(t * 4.0)
 	if _placeholder:
 		queue_redraw()
@@ -217,8 +241,8 @@ func tick_status(delta: float) -> void:
 		burn_t -= delta
 		burn_acc += burn_dps * delta
 		# 不时往上飘一粒余烬（走碎屑预算，一堆怪同时烧也不会刷爆）
-		if randf() < delta * 5.0 and int(world.get("shard_budget")) > 8:
-			world.set("shard_budget", int(world.get("shard_budget")) - 1)
+		if randf() < delta * 5.0 and world.shard_budget > 8:
+			world.shard_budget -= 1
 			world.spawn_spark(position + Vector2(randf_range(-8.0, 8.0), -radius * 1.4), Color("ff9a4a"), 0.4)
 		burn_tick -= delta
 		if burn_tick <= 0.0:

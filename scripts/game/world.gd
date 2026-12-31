@@ -4,9 +4,9 @@ extends Node2D
 ## 一局游戏的全部逻辑：地图、刷怪导演、伤害结算、升级、结算。
 
 const CELL := 80.0
-const MAX_ENEMIES := 150      # 普通敌人同屏上限：到顶后不再刷新普通怪；精英与 BOSS 不受限
+const MAX_ENEMIES := 110      # 普通敌人同屏上限：v0.20.2 从 150 下调（性能取舍，配合远敌回收场面上依旧够密）；精英与 BOSS 不受限
 const MAX_PICKUPS := 200      # 掉落上限：满员后新掉落并入最近的同类（不丢奖励），200 个节点比 300 省一截
-const MAX_PROJECTILES := 140  # 在场弹道上限：主要弹道（玩家武器/星盘）不受限，衍生的（回响/分裂）满了就舍弃
+const MAX_PROJECTILES := 120  # 在场弹道上限：主要弹道（玩家武器/星盘）不受限，衍生的（回响/分裂）满了就舍弃
 # 同屏特效节点软上限：超了以后非关键特效（碎屑/火花/环）跳过生成。数值由画质分档驱动（见 _set_quality）
 const FX_MAX_TIERS := [240, 150, 90]
 
@@ -87,6 +87,9 @@ var fx_max_nodes := 240       # 特效软上限（随档位）
 var _fx_size_mult := 1.0      # 大特效的视觉尺寸系数（只缩观感，不动伤害判定半径）
 var _show_fps := false
 var _fps_timer := 0.0
+# ---- 敌人动作 LOD：屏外怪不更新纸偶动画，T2 档全场动画 30Hz（逻辑移动/攻击不受影响）
+var _vis_rect := Rect2(-4000, -4000, 8000, 8000)   # 可视区（世界坐标，含边距），enemy._animate 每帧查
+var _pose_step := 1                                 # 1=60Hz；画质 T2 时=2（隔帧更新 pose，delta 累积不丢时长）
 # ---- --prof：逐段物理帧耗时统计（验收/性能定位用；见 _physics_process 里的采样）
 var _prof := false
 var _prof_acc := {"cleanup": 0.0, "grid": 0.0, "tick": 0.0, "separate": 0.0, "recycle": 0.0, "slow": 0.0, "frame": 0.0, "proc": 0.0, "gear": 0.0}
@@ -421,6 +424,12 @@ func _physics_process(delta: float) -> void:
 	if state != "playing":
 		return
 	queue_redraw()   # 影子层：所有怪的脚下阴影/精英环画在根节点这一个画布项里（省 N 个 item + 批次）
+	# 可视区给动作 LOD 用：屏外怪跳过纸偶动画（渲染端反正把它们剔了，动画状态冻在原地无感知）
+	var vp := get_viewport_rect().size
+	var zoom_f := 1.0 if camera == null else maxf(0.01, camera.zoom.x)
+	var center := camera.get_screen_center_position() if camera != null else player.position
+	var half := vp * 0.5 / zoom_f + Vector2(140, 140)   # 边距：出屏一点点仍有动画，进屏不跳变
+	_vis_rect = Rect2(center - half, half * 2.0)
 	var t0 := Time.get_ticks_usec() if _prof else 0
 	_cleanup_lists()
 	_rebuild_grid()
@@ -438,7 +447,7 @@ func _physics_process(delta: float) -> void:
 	if _slow_t > 0.0:
 		_slow_t = maxf(0.0, _slow_t - delta)
 		for e in enemies:
-			if not is_instance_valid(e) or bool(e.get("dead")):
+			if not is_instance_valid(e) or e.dead:
 				continue
 			var m := _slow_mult
 			if e.is_boss:
@@ -477,7 +486,7 @@ func _recycle_far() -> void:
 	for e in enemies:
 		if moved >= 40:
 			break
-		if not is_instance_valid(e) or bool(e.get("dead")) or e.is_boss:
+		if not is_instance_valid(e) or e.dead or e.is_boss:
 			continue
 		if pp.distance_squared_to(e.position) <= RECYCLE_DIST * RECYCLE_DIST:
 			continue
@@ -494,9 +503,9 @@ func _recycle_far() -> void:
 func _draw() -> void:
 	var any := false
 	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")) or bool(e.get("_placeholder")):
+		if not is_instance_valid(e) or e.dead or e._placeholder:
 			continue
-		var er: float = float(e.get("radius"))
+		var er: float = e.radius
 		draw_set_transform(Vector2(e.position.x, e.position.y + 2.0), 0.0, Vector2(1.0, 0.42))
 		draw_circle(Vector2.ZERO, er * 1.05, Color(0.0, 0.0, 0.0, 0.28))
 		if bool(e.get("is_elite")):
@@ -511,7 +520,7 @@ func _cleanup_lists() -> void:
 	var i := enemies.size() - 1
 	while i >= 0:
 		var e = enemies[i]
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			enemies.remove_at(i)
 		i -= 1
 	i = pickups.size() - 1
@@ -536,7 +545,7 @@ func _separate() -> void:
 	# 满场怪时这里是每帧 150+ 次查询：复用同一个 buf，先比平方距离再开方，只有真重叠的才算推力
 	var buf: Array = []
 	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")) or e.is_boss:
+		if not is_instance_valid(e) or e.dead or e.is_boss:
 			continue
 		if bool(e.data.get("ghost", false)):
 			continue
@@ -672,7 +681,7 @@ func _boss_entrance(b: Enemy) -> void:
 
 func _living_boss() -> Enemy:
 	for e in enemies:
-		if is_instance_valid(e) and e.is_boss and not bool(e.get("dead")):
+		if is_instance_valid(e) and e.is_boss and not e.dead:
 			return e
 	return null
 
@@ -688,7 +697,7 @@ func _hud_stats() -> void:
 func _normal_enemy_count() -> int:
 	var n := 0
 	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			continue
 		if e.is_elite or e.is_boss:
 			continue
@@ -878,7 +887,7 @@ func _nearest(pos: Vector2, max_range: float, exclude: Dictionary) -> Node2D:
 			if not grid.has(k):
 				continue
 			for e in grid[k]:
-				if not is_instance_valid(e) or bool(e.get("dead")) or exclude.has(e.get_instance_id()):
+				if not is_instance_valid(e) or e.dead or exclude.has(e.get_instance_id()):
 					continue
 				var d: float = pos.distance_squared_to(e.position)
 				if d < best_d:
@@ -891,7 +900,7 @@ func _nearest_linear(pos: Vector2, max_range: float, exclude: Dictionary) -> Nod
 	var best: Node2D = null
 	var best_d := max_range * max_range
 	for e in enemies:
-		if not is_instance_valid(e) or bool(e.get("dead")) or exclude.has(e.get_instance_id()):
+		if not is_instance_valid(e) or e.dead or exclude.has(e.get_instance_id()):
 			continue
 		var d: float = pos.distance_squared_to(e.position)
 		if d < best_d:
@@ -908,7 +917,7 @@ func nearest_enemies(pos: Vector2, max_range: float, count: int) -> Array:
 	var cy := int(floor(pos.y / CELL))
 	if cr * cr > enemies.size():
 		for e in enemies:
-			if not is_instance_valid(e) or bool(e.get("dead")):
+			if not is_instance_valid(e) or e.dead:
 				continue
 			var d0: float = pos.distance_squared_to(e.position)
 			if d0 <= max_d:
@@ -920,7 +929,7 @@ func nearest_enemies(pos: Vector2, max_range: float, count: int) -> Array:
 				if not grid.has(k):
 					continue
 				for e in grid[k]:
-					if not is_instance_valid(e) or bool(e.get("dead")):
+					if not is_instance_valid(e) or e.dead:
 						continue
 					var d: float = pos.distance_squared_to(e.position)
 					if d <= max_d:
@@ -937,7 +946,7 @@ func nearest_enemies(pos: Vector2, max_range: float, count: int) -> Array:
 ## fx_color 指定命中碎屑的颜色（alpha=0 用默认暖白）。
 func damage_enemy(e: Node2D, amount: float, from_pos: Vector2, knock_force: float = 0.0, proc: bool = true,
 		fx_color: Color = Color(0, 0, 0, 0)) -> void:
-	if not is_instance_valid(e) or bool(e.get("dead")):
+	if not is_instance_valid(e) or e.dead:
 		return
 	var dmg := amount
 	if elapsed < float(e.get_meta("mark_until", 0.0)):
@@ -1131,9 +1140,11 @@ func _set_quality(t: int) -> void:
 		2:
 			GameData.fx_scale = _q_fx_base * 0.4
 			_fx_size_mult = 0.7
+			_pose_step = 2   # 再降档：全场纸偶动画 30Hz（移动/攻击逻辑仍是 60Hz）
 		_:
 			GameData.fx_scale = _q_fx_base
 			_fx_size_mult = 1.0
+			_pose_step = 1
 	fx_max_nodes = int(FX_MAX_TIERS[t])
 	if dust != null:
 		dust.visible = t < 2
@@ -1203,7 +1214,7 @@ func _update_hero_skills(delta: float) -> void:
 			var srad := (90.0 + 18.0 * float(stomp)) * player.area_mult
 			spawn_nova(player.position, 10.0 + 6.0 * float(stomp), srad, 520.0, Color("b8554e"))
 			for e in neighbors(player.position, srad + 30.0):
-				if is_instance_valid(e) and not bool(e.get("dead")) and e.position.distance_to(player.position) <= srad + float(e.get("radius")):
+				if is_instance_valid(e) and not e.dead and e.position.distance_to(player.position) <= srad + e.radius:
 					e.move_mult = minf(e.move_mult, 0.65)
 	# 游侠「翻滚闪避」：周期性位移 + 短无敌
 	var roll := player.skill_lv("ranger_roll")
@@ -1238,7 +1249,7 @@ func _update_hero_skills(delta: float) -> void:
 			hs_field_t = 0.5
 			var frad := (70.0 + 10.0 * float(field)) * player.area_mult
 			for e in neighbors(player.position, frad + 30.0):
-				if is_instance_valid(e) and not bool(e.get("dead")) and e.position.distance_to(player.position) <= frad + float(e.get("radius")):
+				if is_instance_valid(e) and not e.dead and e.position.distance_to(player.position) <= frad + e.radius:
 					damage_enemy(e, 3.0 + 2.0 * float(field), player.position, 20.0)
 					e.move_mult = minf(e.move_mult, 0.7)
 
@@ -1258,11 +1269,11 @@ func spawn_slash(pos: Vector2, angle: float, radius: float, arc: float, damage: 
 	fx.setup(pos, angle, radius, arc, color, _slash_flip)
 	var near: Array = neighbors(pos, radius + 40.0)
 	for e in near:
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var to_e: Vector2 = e.position - pos
 		var d := to_e.length()
-		if d > radius + float(e.get("radius")):
+		if d > radius + e.radius:
 			continue
 		var diff := absf(wrapf(to_e.angle() - angle, -PI, PI))
 		if diff <= arc * 0.5 + 0.18:
@@ -1489,9 +1500,9 @@ func _apply_active(sid: String) -> void:
 		"shockwave":
 			var rad := 360.0
 			for e in neighbors(player.position, rad + 60.0):
-				if not is_instance_valid(e) or bool(e.get("dead")):
+				if not is_instance_valid(e) or e.dead:
 					continue
-				if e.position.distance_to(player.position) <= rad + float(e.get("radius")):
+				if e.position.distance_to(player.position) <= rad + e.radius:
 					damage_enemy(e, 45.0 * player.damage_mult, player.position, 520.0)
 			spawn_nova(player.position, 0.0, rad, 720.0, Color("d08055"))
 			spawn_burst(player.position, Color("ffb070"), rad * 0.7, true)
@@ -1501,9 +1512,9 @@ func _apply_active(sid: String) -> void:
 		"judgment":
 			var radj := 480.0
 			for e in neighbors(player.position, radj + 60.0):
-				if not is_instance_valid(e) or bool(e.get("dead")):
+				if not is_instance_valid(e) or e.dead:
 					continue
-				if e.position.distance_to(player.position) <= radj + float(e.get("radius")):
+				if e.position.distance_to(player.position) <= radj + e.radius:
 					damage_enemy(e, 140.0 * player.damage_mult, player.position, 380.0)
 			spawn_nova(player.position, 0.0, radj, 1300.0, Color("f0d79a"))
 			spawn_burst(player.position, Color("fff0b8"), radj * 0.55, true)
@@ -1531,9 +1542,9 @@ func _apply_active(sid: String) -> void:
 			# 湮灭领域：380 范围 400 固定伤害清杂兵（不吃武器加成，保底清场）
 			var rad_p := 380.0
 			for e in neighbors(player.position, rad_p + 60.0):
-				if not is_instance_valid(e) or bool(e.get("dead")):
+				if not is_instance_valid(e) or e.dead:
 					continue
-				if e.position.distance_to(player.position) <= rad_p + float(e.get("radius")):
+				if e.position.distance_to(player.position) <= rad_p + e.radius:
 					damage_enemy(e, 400.0, player.position, 260.0, false, Color("dce6ff"))
 			spawn_nova(player.position, 0.0, rad_p, 900.0, Color("c9d6f0"))
 			spawn_burst(player.position, Color("e6eeff"), rad_p * 0.6, true)
@@ -1551,13 +1562,13 @@ func _apply_active(sid: String) -> void:
 			var half_w := 75.0
 			var normal := Vector2(-dir_c.y, dir_c.x)
 			for e in neighbors(origin, length_c + 60.0):
-				if not is_instance_valid(e) or bool(e.get("dead")):
+				if not is_instance_valid(e) or e.dead:
 					continue
 				var rel: Vector2 = e.position - origin
 				var along := rel.dot(dir_c)
-				if along < -10.0 or along > length_c + float(e.get("radius")):
+				if along < -10.0 or along > length_c + e.radius:
 					continue
-				if absf(rel.dot(normal)) > half_w + float(e.get("radius")):
+				if absf(rel.dot(normal)) > half_w + e.radius:
 					continue
 				damage_enemy(e, 320.0, origin, 200.0, false, Color("f6e8bd"))
 			var lance := FXLance.new()
@@ -1572,9 +1583,9 @@ func _apply_active(sid: String) -> void:
 			var rad_x := 190.0
 			var executed := 0
 			for e in neighbors(player.position, rad_x + 60.0):
-				if not is_instance_valid(e) or bool(e.get("dead")):
+				if not is_instance_valid(e) or e.dead:
 					continue
-				if e.position.distance_to(player.position) > rad_x + float(e.get("radius")):
+				if e.position.distance_to(player.position) > rad_x + e.radius:
 					continue
 				if e.is_boss:
 					continue
@@ -2093,11 +2104,11 @@ func _nearest_pickup(pos: Vector2, max_range: float) -> Node2D:
 func _autopilot_avoid(desired: Vector2) -> Vector2:
 	var push := Vector2.ZERO
 	for e in neighbors(player.position, 120.0):
-		if not is_instance_valid(e) or bool(e.get("dead")):
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var d: Vector2 = player.position - e.position
 		var dist := d.length()
-		var safe := 58.0 + float(e.get("radius"))
+		var safe := 58.0 + float(e.radius)
 		if dist < safe and dist > 0.1:
 			push += d / dist * (1.0 - dist / safe)
 	if push.length_squared() > 0.01:
@@ -2146,7 +2157,7 @@ func autopilot_dir() -> Vector2:
 func _pickup_safe(pk: Node2D) -> bool:
 	var n := 0
 	for e in neighbors(pk.position, 110.0):
-		if is_instance_valid(e) and not bool(e.get("dead")):
+		if is_instance_valid(e) and not e.dead:
 			n += 1
 			if n > 2:
 				return false

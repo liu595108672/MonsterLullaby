@@ -23,7 +23,7 @@ func setup(pos: Vector2, p_color: Color, p_radius: float, p_strong: bool = false
 	strong = p_strong
 	duration = 0.62 if strong else 0.44
 	z_index = 26
-	for i in 12:
+	for i in 9:
 		rays.append({"a": TAU * float(i) / 12.0 + randf_range(-0.15, 0.15), "len": randf_range(0.6, 1.0), "w": randf_range(3.2, 6.4)})
 	# 一次性粒子爆裂：火花朝四面八方飞散（CPUParticles2D，爆完随本节点一起释放）
 	var pt := CPUParticles2D.new()
@@ -65,10 +65,10 @@ func _draw() -> void:
 	# 双重冲击环：外环快、内环亮
 	var e1 := 1.0 - pow(1.0 - minf(1.0, k / 0.55), 2.2)
 	var ring_a := radius * (0.25 + 1.05 * e1)
-	draw_arc(Vector2.ZERO, ring_a, 0.0, TAU, 48, Color(color, 0.82 * a), 10.0 * a + 2.0)
+	draw_arc(Vector2.ZERO, ring_a, 0.0, TAU, 36, Color(color, 0.82 * a), 10.0 * a + 2.0)
 	var e2 := 1.0 - pow(1.0 - minf(1.0, k / 0.80), 2.0)
 	var ring_b := radius * (0.15 + 0.85 * e2)
-	draw_arc(Vector2.ZERO, ring_b, 0.0, TAU, 48, Color(1.0, 1.0, 0.97, 0.8 * a), 3.0)
+	draw_arc(Vector2.ZERO, ring_b, 0.0, TAU, 36, Color(1.0, 1.0, 0.97, 0.8 * a), 3.0)
 	# 放射光线：从中心甩出去，微微旋转
 	var rot := k * 0.5
 	for ray in rays:
@@ -80,5 +80,5 @@ func _draw() -> void:
 	# 贴地光斑：整段生命周期里慢慢淡掉
 	draw_set_transform(Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.55))
 	draw_circle(Vector2.ZERO, radius * (0.66 + 0.55 * e1), Color(color, 0.17 * a))
-	draw_arc(Vector2.ZERO, radius * 1.05, 0.0, TAU, 44, Color(color, 0.42 * a), 3.0)
+	draw_arc(Vector2.ZERO, radius * 1.05, 0.0, TAU, 32, Color(color, 0.42 * a), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
