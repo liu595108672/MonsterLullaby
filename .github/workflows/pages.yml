@@ -71,3 +71,13 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      # Web 包 wasm/pck 超 Cloudflare 静态托管 25MiB 单文件限制，
+      # 走 Worker+R2：tools/cf_deploy.sh 上传文件到 R2 并部署 cf/ 下的 Worker。
+      # 需要 secrets: CLOUDFLARE_API_TOKEN（Workers Scripts:Edit + Workers R2 Storage:Edit）、
+      # CLOUDFLARE_ACCOUNT_ID。
+      - name: Deploy to Cloudflare (R2 + Worker)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash tools/cf_deploy.sh build/web

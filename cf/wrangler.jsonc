@@ -1,0 +1,14 @@
+// 《怪物安眠曲》Web 版 Cloudflare Worker 静态托管配置。
+// 为什么不用 Cloudflare Pages：Web 导出的 index.wasm ≈37.7MiB、index.pck ≈27.1MiB，
+// 超过 Pages/Workers 静态资源单文件 25MiB 平台硬限制（免费/付费同限）。
+// 故改为 Worker + R2 组合：文件存 R2（单对象上限 5GiB），Worker 做路径路由。
+// 上传文件用 tools/cf_deploy.sh（本地与 CI 同一脚本）。
+{
+	"name": "monster-lullaby",
+	"main": "worker.js",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"r2_buckets": [
+		{ "binding": "ASSETS", "bucket_name": "monster-lullaby" }
+	]
+}
