@@ -33,7 +33,7 @@
 
 [Releases](https://github.com/liu595108672/MonsterLullaby/releases) 提供 Windows / Linux / macOS / Web 四平台包，推 tag 自动打包（macOS 包未签名，首次打开需右键 → 打开）。
 
-**网页版在线试玩**：<https://liu595108672.github.io/MonsterLullaby/>（桌面浏览器 + 键鼠；手机浏览器横屏触屏可玩：按住屏幕拖动 = 移动，右下按钮 = 主动技，右上 II = 暂停，首次触摸会尝试全屏并锁横屏；首次加载约 65 MB。每次推送到 main / tag 由 `pages.yml` 自动部署）
+**网页版在线试玩**：<https://monsterlullaby.xyz>（国内直连推荐入口）或 <https://liu595108672.github.io/MonsterLullaby/>（海外备用；两者内容同步，每次推送到 main / tag 由 `pages.yml` 自动部署到 GitHub Pages + Cloudflare）。桌面浏览器 + 键鼠；手机浏览器横屏触屏可玩：按住屏幕拖动 = 移动，右下按钮 = 主动技，右上 II = 暂停，首次触摸会尝试全屏并锁横屏；首次加载约 65 MB（`monsterlullaby.xyz` 托管于 Cloudflare Worker + R2，部署脚本 `tools/cf_deploy.sh`）
 
 自己构建：用 Godot 打开项目 → 项目 → 导出（四平台预设已配好），或命令行：
 
