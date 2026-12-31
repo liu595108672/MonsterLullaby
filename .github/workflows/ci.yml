@@ -65,6 +65,14 @@ jobs:
           # 同名冲突导致匕首出生即消失、零伤害，仅 grep 报错没抓到）
           grep -qE "kills=[1-9][0-9]*" /tmp/ranger.log
 
+      - name: Pause freeze test (hero/weapons/projectiles/pickups must stop when paused)
+        run: |
+          set -o pipefail
+          godot --headless --path . res://tools/pausetest.tscn \
+            --godmode --hero=ranger --nolevelup --autoplay --fixed-fps 60 2>&1 | tee /tmp/pause.log
+          grep -q "\[PAUSETEST\] pass" /tmp/pause.log
+          ! grep -q "SCRIPT ERROR" /tmp/pause.log
+
       - name: Export presets resolve (templates not needed to validate names)
         run: |
           mkdir -p /tmp/out

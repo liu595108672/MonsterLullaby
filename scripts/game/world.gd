@@ -254,12 +254,16 @@ func _build_background() -> void:
 
 func _build_player() -> void:
 	player = Player.new()
+	# 世界根节点是 ALWAYS（暂停键/选卡界面要响应），战斗实体必须显式 PAUSABLE，
+	# 否则暂停/三选一时英雄照样能跑、武器照样开火、弹道照飞、宝石照捡——只有敌人停住
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(player)
 	player.setup(self, hero_id)
 	player.died.connect(_on_player_died)
 	player.position = Vector2.ZERO
 	fx_root = Node2D.new()
 	fx_root.z_index = 18
+	fx_root.process_mode = Node.PROCESS_MODE_PAUSABLE   # 弹道/特效随树冻结：暂停时弹在半空、领域不跳伤
 	add_child(fx_root)
 
 
@@ -267,6 +271,7 @@ func _build_camera() -> void:
 	camera = Camera2D.new()
 	camera.position = Vector2.ZERO
 	camera.zoom = Vector2(1, 1)
+	camera.process_mode = Node.PROCESS_MODE_PAUSABLE   # 挂在相机下的尘埃粒子随树冻结
 	add_child(camera)
 	camera.make_current()
 
@@ -338,12 +343,12 @@ func _process(delta: float) -> void:
 		hud.set_fps(Engine.get_frames_per_second(), _q_tier)
 	say_cd = maxf(0.0, say_cd - delta)
 	active_cd = maxf(0.0, active_cd - delta)
-	_update_hero_skills(delta)
 
 	if state != "playing":
 		_update_camera(delta, true)
 		return
 
+	_update_hero_skills(delta)   # 专属技能计时跟对局走：暂停/选卡时不悄悄触发金身/重踏/落雷
 	elapsed += delta
 	_update_difficulty()
 	if endless:
@@ -791,6 +796,7 @@ func _spawn_enemy(key: String, pos: Vector2, elite: bool, ignore_cap: bool = fal
 		return null
 	var e := Enemy.new()
 	e.setup(self, key, pos, elite, hp_mult * hp_scale, speed_mult, map_data["ambient"])
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE   # 随树冻结：暂停时倒地动画/状态层也停
 	add_child(e)
 	enemies.append(e)
 	return e
@@ -1351,6 +1357,7 @@ func spawn_pickup(kind: String, pos: Vector2, value: int) -> void:
 		_merge_pickup(kind, value)   # 满地都是时并进最近的一颗，不掉在地上消失
 		return
 	var p := Pickup.new()
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE   # 随树冻结：暂停/选卡时宝石不磁吸、不捡取
 	add_child(p)
 	p.setup(self, kind, pos, value)
 	pickups.append(p)
