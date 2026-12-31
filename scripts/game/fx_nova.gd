@@ -23,6 +23,8 @@ var r := 12.0
 var prev_r := 0.0
 var fade_t := -1.0       # >= 0：进入余晖阶段
 var hit_ids: Dictionary = {}
+var _hit_acc := 0.0      # 扫伤按 ~30Hz 走：大半径 nova 每帧扫全场格子太贵，环带按间隔扩够宽不漏怪
+var _hit_buf: Array = [] # 近邻查询复用缓冲（neighbors_buf 填充）
 
 
 func _init() -> void:
@@ -74,9 +76,11 @@ func _process(delta: float) -> void:
 			return
 		queue_redraw()
 		return
-	prev_r = r
 	r += speed * delta
-	_damage_ring()
+	_hit_acc += delta
+	if _hit_acc >= 0.032:
+		_hit_acc = 0.0
+		_damage_ring()
 	queue_redraw()
 	if r > max_radius + 20.0:
 		fade_t = 0.0
@@ -85,7 +89,7 @@ func _process(delta: float) -> void:
 func _damage_ring() -> void:
 	if world == null:
 		return
-	var near: Array = world.neighbors(position, r + 40.0)
+	var near: Array = world.neighbors_buf(position, r + 40.0, _hit_buf)
 	for e in near:
 		if not is_instance_valid(e) or bool(e.get("dead")):
 			continue
@@ -93,11 +97,13 @@ func _damage_ring() -> void:
 		if hit_ids.has(key):
 			continue
 		var d: float = position.distance_to(e.position)
+		# prev_r 是上一次判定的环半径：环带盖住两次判定之间扫过的整圈，30Hz 也不漏怪
 		if d <= r + float(e.get("radius")) and d >= prev_r - float(e.get("radius")) - 20.0:
 			hit_ids[key] = true
 			world.damage_enemy(e, damage, position, knock, true, color)
 			if slow > 0.0 and e.has_method("chill"):
 				e.chill(1.0 - slow, slow_dur)
+	prev_r = r
 
 
 func _draw() -> void:

@@ -6,6 +6,8 @@ extends Node2D
 const CELL := 80.0
 const MAX_ENEMIES := 150      # 普通敌人同屏上限：到顶后不再刷新普通怪；精英与 BOSS 不受限
 const MAX_PICKUPS := 300
+const MAX_PROJECTILES := 140  # 在场弹道上限：主要弹道（玩家武器/星盘）不受限，衍生的（回响/分裂）满了就舍弃
+const FX_MAX_NODES := 240     # 同屏特效节点软上限：超了以后非关键特效（碎屑/火花/环）跳过生成，读得懂的关键特效照常
 
 var hero_id := "knight"
 var max_enemies := MAX_ENEMIES   # 普通敌人上限（--cap=N 可临时改，验收用）
@@ -71,6 +73,12 @@ var _stop_until := 0
 var _deferred: Array = []   # 游戏时钟延时事件：暂停/选卡时不流逝（替代 create_timer）
 var autoplay := false
 var godmode := false
+var _hud_gear_dirty := true   # 武器/被动/主动栏有变化时置位，_process 里按需重建
+# ---- --prof：逐段物理帧耗时统计（验收/性能定位用；见 _physics_process 里的采样）
+var _prof := false
+var _prof_acc := {"cleanup": 0.0, "grid": 0.0, "tick": 0.0, "separate": 0.0, "recycle": 0.0, "slow": 0.0, "frame": 0.0, "proc": 0.0, "gear": 0.0}
+var _prof_frames := 0
+var _prof_frames_p := 0
 var recycled := 0   # 本次已远敌回收的只数（[SIM] 里可见回收是否在工作）
 var say_cd := 0.0   # 台词气泡冷却：低血/满跳触发共用，避免刷屏
 # ---- 主动技能（保命，Q/E 释放，每局次数有限）
@@ -109,6 +117,7 @@ func _ready() -> void:
 	map_data = GameContent.MAPS[map_id]
 	autoplay = OS.get_cmdline_args().has("--autoplay")
 	godmode = OS.get_cmdline_args().has("--godmode")
+	_prof = OS.get_cmdline_args().has("--prof")
 	_test_actives = OS.get_cmdline_args().has("--actives")
 	no_levelup = OS.get_cmdline_args().has("--nolevelup")
 	# 自动验收参数：--hero=xxx 指定角色，--speed=3 加速，--simsec=300 到点退出
@@ -294,6 +303,7 @@ func _build_ui() -> void:
 
 # ------------------------------------------------------------------ 主循环
 func _process(delta: float) -> void:
+	var pw := Time.get_ticks_usec() if _prof else 0
 	_tick_hitstop()
 	if _sim_quit_at > 0.0 and elapsed >= _sim_quit_at:
 		Engine.time_scale = 1.0
@@ -319,14 +329,21 @@ func _process(delta: float) -> void:
 	_update_spawner(delta)
 	_update_camera(delta, false)
 	_update_background()
+	var pg := Time.get_ticks_usec() if _prof else 0
 	_update_gear(delta)
+	if _prof:
+		_prof_acc["gear"] += Time.get_ticks_usec() - pg
 	_tick_deferred()
 
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
 	_hud_stats()
-	hud.set_weapons(_weapon_hud())
-	hud.set_passives(player.passive_chips())
+	# 武器/被动栏只在变化时重建（升级/选卡/放技能），不再每帧白造一遍字典数组
+	if _hud_gear_dirty:
+		_hud_gear_dirty = false
+		hud.set_weapons(_weapon_hud())
+		hud.set_passives(player.passive_chips())
+		hud.set_active(_active_slots())
 	if endless:
 		var lb := _living_boss()
 		if lb != null:
@@ -359,19 +376,36 @@ func _process(delta: float) -> void:
 		use_active(0)
 		active_cd = 0.0
 		use_active(1)
+	if _prof:
+		_prof_acc["proc"] += Time.get_ticks_usec() - pw
+		_prof_frames_p += 1
+		if _prof_frames_p >= 300:
+			var f := float(_prof_frames_p)
+			var n_fx := fx_root.get_child_count() if fx_root != null else 0
+			print("[PROFP] proc=%.2fms gear=%.2fms fx_nodes=%d pickups=%d proj=%d objs=%d" % [
+				_prof_acc["proc"] / f / 1000.0, _prof_acc["gear"] / f / 1000.0, n_fx,
+				pickups.size(), _count_projectiles(), Performance.get_monitor(Performance.OBJECT_COUNT)])
+			_prof_acc["proc"] = 0.0
+			_prof_acc["gear"] = 0.0
+			_prof_frames_p = 0
 
 
 func _physics_process(delta: float) -> void:
 	if state != "playing":
 		return
+	var t0 := Time.get_ticks_usec() if _prof else 0
 	_cleanup_lists()
 	_rebuild_grid()
+	var t1 := Time.get_ticks_usec() if _prof else 0
 	for e in enemies:
 		if is_instance_valid(e):
 			e.tick(delta)
 			e.tick_status(delta)
+	var t2 := Time.get_ticks_usec() if _prof else 0
 	_separate()
+	var t3 := Time.get_ticks_usec() if _prof else 0
 	_recycle_far()
+	var t4 := Time.get_ticks_usec() if _prof else 0
 	# 时之禁锢：全场减速（每帧压住 move_mult，敌人自己的恢复逻辑追不上来）
 	if _slow_t > 0.0:
 		_slow_t = maxf(0.0, _slow_t - delta)
@@ -382,6 +416,24 @@ func _physics_process(delta: float) -> void:
 			if e.is_boss:
 				m = lerpf(1.0, _slow_mult, 0.35)   # BOSS 减速打折
 			e.move_mult = minf(e.move_mult, m)
+	if _prof:
+		var t5 := Time.get_ticks_usec()
+		_prof_acc["cleanup"] += t1 - t0
+		_prof_acc["grid"] += t2 - t1   # grid + 全部敌人 tick 合计
+		_prof_acc["separate"] += t3 - t2
+		_prof_acc["recycle"] += t4 - t3
+		_prof_acc["slow"] += t5 - t4
+		_prof_acc["frame"] += t5 - t0
+		_prof_frames += 1
+		if _prof_frames >= 120:
+			var f := float(_prof_frames)
+			var line := "[PROF] enemies=%d wallms=%d" % [enemies.size(), Time.get_ticks_msec() % 1000000]
+			for k in ["cleanup", "grid", "separate", "recycle", "slow", "frame"]:
+				line += " %s=%.2fms" % [k, _prof_acc[k] / f / 1000.0]
+			print(line)
+			_prof_frames = 0
+			for k in _prof_acc:
+				_prof_acc[k] = 0.0
 
 
 const RECYCLE_DIST := 980.0   # 视野半对角 ≈735px，超出这个距离的怪玩家已经看不见
@@ -434,21 +486,25 @@ func _rebuild_grid() -> void:
 
 
 func _separate() -> void:
+	# 满场怪时这里是每帧 150+ 次查询：复用同一个 buf，先比平方距离再开方，只有真重叠的才算推力
+	var buf: Array = []
 	for e in enemies:
 		if not is_instance_valid(e) or bool(e.get("dead")) or e.is_boss:
 			continue
 		if bool(e.data.get("ghost", false)):
 			continue
 		var push := Vector2.ZERO
-		var near: Array = neighbors(e.position, e.radius * 2.6)
+		var near: Array = neighbors_buf(e.position, e.radius * 2.6, buf)
 		for o in near:
 			if o == e:
 				continue
 			var d: Vector2 = e.position - o.position
-			var dist := d.length()
 			var min_dist: float = (e.radius + float(o.radius)) * 1.18
-			if dist < min_dist and dist > 0.5:
-				push += d / dist * (min_dist - dist)
+			var d2 := d.length_squared()
+			if d2 > min_dist * min_dist or d2 < 0.25:
+				continue
+			var dist := sqrt(d2)
+			push += d / dist * (min_dist - dist)
 		if push.length_squared() > 0.01:
 			e.position += push.limit_length(e.radius * 2.0) * 0.72
 
@@ -732,7 +788,13 @@ func on_boss_phase2(b: Enemy) -> void:
 
 # ------------------------------------------------------------------ 空间查询
 func neighbors(pos: Vector2, r: float) -> Array:
-	var out := []
+	return neighbors_buf(pos, r, [])
+
+
+## 零分配版近邻查询：把结果填进调用方复用的 buf（每帧几十次查询时省掉等量的数组分配）。
+## 调用方保证回调链里不再嵌套查询（例如弹道命中循环里只会走 damage_enemy → _nearest，后者直接读 grid）。
+func neighbors_buf(pos: Vector2, r: float, buf: Array) -> Array:
+	buf.clear()
 	var cx0 := int(floor((pos.x - r) / CELL))
 	var cx1 := int(floor((pos.x + r) / CELL))
 	var cy0 := int(floor((pos.y - r) / CELL))
@@ -741,8 +803,8 @@ func neighbors(pos: Vector2, r: float) -> Array:
 		for cy in range(cy0, cy1 + 1):
 			var k := Vector2i(cx, cy)
 			if grid.has(k):
-				out.append_array(grid[k])
-	return out
+				buf.append_array(grid[k])
+	return buf
 
 
 func nearest_enemy(pos: Vector2, max_range: float) -> Node2D:
@@ -877,7 +939,7 @@ func _roll_procs(e: Node2D, dmg: float) -> void:
 
 ## 持续伤害的小飘字（橙色、小一号），与普通伤害共用每帧文字预算
 func spawn_dot_text(pos: Vector2, amount: float) -> void:
-	if text_budget <= 0:
+	if text_budget <= 0 or _fx_over_budget():
 		return
 	text_budget -= 1
 	var t := FXText.new()
@@ -905,6 +967,8 @@ func spawn_crit_burst(pos: Vector2, color: Color) -> void:
 
 func spawn_shards(pos: Vector2, color: Color, count: int, speed_min: float, speed_max: float, dir: Vector2 = Vector2.INF,
 		spread: float = TAU, gravity: float = 520.0, p_scale: float = 1.0) -> void:
+	if _fx_over_budget():
+		return
 	var fx := FXShards.new()
 	fx_root.add_child(fx)
 	fx.setup(pos, color, count, speed_min, speed_max, dir, spread, gravity, p_scale)
@@ -919,6 +983,8 @@ func spawn_burst(pos: Vector2, color: Color, radius: float, strong: bool = false
 
 func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Color, width: float = 4.0, squash: float = 1.0,
 		ground: bool = false) -> void:
+	if _fx_over_budget():
+		return
 	var fx := FXRing.new()
 	fx_root.add_child(fx)
 	fx.setup(pos, r0, r1, duration, color, width, squash)
@@ -927,6 +993,8 @@ func spawn_ring(pos: Vector2, r0: float, r1: float, duration: float, color: Colo
 
 
 func spawn_soul(pos: Vector2, color: Color = Color(0.86, 0.90, 0.98), rise: float = 52.0, life: float = 0.8) -> void:
+	if _fx_over_budget():
+		return
 	var fx := FXSoul.new()
 	fx_root.add_child(fx)
 	fx.setup(pos, color, rise, life)
@@ -951,11 +1019,19 @@ func spawn_strike(pos: Vector2, damage: float, radius: float, color: Color, styl
 
 
 # 打击停顿：命中瞬间把时间几乎冻住几十毫秒，是"打到了"最直接的体感来源。
-# 用真实时钟计时，并且同时只允许一个停顿，避免群怪暴击把画面冻死。
+# 用真实时钟计时，并且同时只允许一个停顿；停顿结束后还有一段冷却，
+# 不然满场怪时每次暴击都接着续上，time_scale 会被钉死在 0.05，整局像在放慢动作。
+const HITSTOP_CD_MS := 180
+
+var _hitstop_cd_until := 0
+
 func _hitstop(ms: int) -> void:
 	if _stop_until > 0 or state != "playing":
 		return
-	_stop_until = Time.get_ticks_msec() + ms
+	var now := Time.get_ticks_msec()
+	if now < _hitstop_cd_until:
+		return
+	_stop_until = now + ms
 	Engine.time_scale = 0.05
 
 
@@ -963,6 +1039,7 @@ func _tick_hitstop() -> void:
 	if _stop_until > 0 and Time.get_ticks_msec() >= _stop_until:
 		_stop_until = 0
 		Engine.time_scale = _base_time_scale
+		_hitstop_cd_until = Time.get_ticks_msec() + HITSTOP_CD_MS
 
 
 # ------------------------------------------------ 游戏时钟延时事件
@@ -985,7 +1062,7 @@ func _tick_deferred() -> void:
 
 
 func spawn_damage_text(pos: Vector2, amount: float, crit: bool) -> void:
-	if text_budget <= 0:
+	if text_budget <= 0 or _fx_over_budget():
 		return
 	text_budget -= 1
 	var t := FXText.new()
@@ -1068,6 +1145,8 @@ func _update_hero_skills(delta: float) -> void:
 
 
 func spawn_spark(pos: Vector2, color: Color, scale: float = 1.0) -> void:
+	if _fx_over_budget():
+		return
 	var s := FXSpark.new()
 	fx_root.add_child(s)
 	s.setup(pos, color, scale)
@@ -1142,18 +1221,65 @@ func spawn_chain(from_pos: Vector2, damage: float, chains: int, chain_range: flo
 
 
 func spawn_projectile(cfg: Dictionary) -> void:
+	# 弹道洪峰闸门：满场怪 + 星盘弹幕 + 回响连爆时在场弹道能滚到 160+，每只每帧都在查近邻。
+	# 玩家武器与星盘的主要弹道不受限（火力不能缩水），只拦"衍生出来的"（回响 orb / 亡魂分裂弹）。
+	if _count_projectiles() >= MAX_PROJECTILES:
+		if not bool(cfg.get("procs", true)) or int(cfg.get("depth", 0)) > 0:
+			return
 	var p := Projectile.new()
 	fx_root.add_child(p)
 	p.setup(cfg, player)
 
 
+## 在场弹道数（fx_root 下的 Projectile 实例）
+func _count_projectiles() -> int:
+	var n := 0
+	for c in fx_root.get_children():
+		if c is Projectile:
+			n += 1
+	return n
+
+
+## 特效软预算：非关键特效在节点超员时跳过，防止满场怪时 fx_root 无限膨胀（每帧重画 + 反复建删节点）。
+func _fx_over_budget() -> bool:
+	var n := 0
+	for c in fx_root.get_children():
+		if c is Projectile:
+			continue
+		n += 1
+		if n > FX_MAX_NODES:
+			return true
+	return false
+
+
 func spawn_pickup(kind: String, pos: Vector2, value: int) -> void:
 	if pickups.size() >= MAX_PICKUPS:
+		_merge_pickup(kind, value)   # 满地都是时并进最近的一颗，不掉在地上消失
 		return
 	var p := Pickup.new()
 	add_child(p)
 	p.setup(self, kind, pos, value)
 	pickups.append(p)
+
+
+## 掉落达到上限时：把新掉落的价值并进离玩家最近的同类，不丢奖励也不再新增节点
+func _merge_pickup(kind: String, value: int) -> void:
+	var ref := player.position if player != null and is_instance_valid(player) else Vector2.ZERO
+	var best: Pickup = null
+	var best_d := INF
+	for p in pickups:
+		if not is_instance_valid(p) or p.kind != kind:
+			continue
+		var d: float = p.position.distance_squared_to(ref)
+		if d < best_d:
+			best_d = d
+			best = p
+	if best == null:
+		return
+	best.value += value
+	if best.value >= 10 and best.sprite != null and best.sprite.texture != null:
+		var sc := 30.0 / maxf(1.0, float(best.sprite.texture.get_height()))
+		best.sprite.scale = Vector2(sc, sc)
 
 
 func collect_pickup(p: Pickup) -> void:
@@ -1208,6 +1334,7 @@ func use_active(slot: int) -> void:
 		return
 	active_charges[slot] = int(active_charges[slot]) - 1
 	active_cd = 0.35
+	_hud_gear_dirty = true
 	_apply_active(sid)
 	# ---- 释放反馈四件套：脚下技能色冲击环 + 施法起手式 + 技能名飘字 + 全屏边缘技能色闪光
 	var scol: Color = Color(d["color"])
@@ -1560,6 +1687,7 @@ func _apply_card(index: int) -> void:
 			player.heal(player.max_hp * 0.3)
 		"gold":
 			gold_earned += 20
+	_hud_gear_dirty = true
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_xp(xp, xp_need, level)
 	_hud_stats()

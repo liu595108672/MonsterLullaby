@@ -29,6 +29,8 @@ var tint := Color.WHITE
 var hit_color := Color(0, 0, 0, 0)   # 命中特效颜色；alpha=0 表示用默认暖白
 var procs := true                    # 是否触发被动效果（衍生弹道传 false，避免回响套回响）
 var trail_pts: PackedVector2Array = PackedVector2Array()
+var _hit_acc := 0.0                  # 命中判定按 ~30Hz 走：满屏上百只弹道时省一半的近邻查询
+var _hit_buf: Array = []             # 近邻查询复用缓冲（neighbors_buf 填充）
 
 var sprite: Sprite2D
 
@@ -113,12 +115,17 @@ func _process(delta: float) -> void:
 	if not returning and homing != null and is_instance_valid(homing) and sprite != null and spin == 0.0:
 		sprite.rotation = velocity.angle()
 
-	_check_hits()
+	_hit_acc += delta
+	if _hit_acc >= 0.032:
+		# 判定间隔里飞过的路程也盖进查询半径，低帧率时不会穿过去打不到
+		var since := _hit_acc
+		_hit_acc = 0.0
+		_check_hits(radius + 26.0 + velocity.length() * since)
 	queue_redraw()
 
 
-func _check_hits() -> void:
-	var near: Array = world.neighbors(position, radius + 26.0)
+func _check_hits(query_r: float) -> void:
+	var near: Array = world.neighbors_buf(position, query_r, _hit_buf)
 	for e in near:
 		if not is_instance_valid(e) or bool(e.get("dead")):
 			continue

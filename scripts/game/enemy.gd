@@ -27,6 +27,7 @@ var t := 0.0
 var wobble := 0.0
 var _placeholder := false
 var _tint := Color.WHITE
+var _body_h := 36.0
 
 # ---- 状态（由 world.damage_enemy 的被动触发写入；持续伤害不暴击、不击退、不再触发被动）
 var burn_t := 0.0
@@ -77,6 +78,7 @@ func setup(p_world: Node, p_key: String, pos: Vector2, elite: bool, hp_mult: flo
 		h *= 1.42
 	if is_boss:
 		h *= 1.05
+	_body_h = h
 	set_meta("body_h", h)
 	_build_sprite(h)
 	z_index = 10 if not is_boss else 12
@@ -88,12 +90,7 @@ func _build_sprite(h: float) -> void:
 	pose.setup(String(data["sprite"]), h)
 	_placeholder = not pose.has_tex
 	pose.modulate = _tint
-	# 状态覆盖层：放在 pose 之后添加，画在纸偶之上
-	_status_fx = FXStatus.new()
-	_status_fx.z_index = 1
-	_status_fx.radius = radius
-	_status_fx.height = h
-	add_child(_status_fx)
+	# 状态覆盖层懒创建：绝大多数怪从头到尾不吃状态，白挂一层就是白多一个画布节点
 
 
 # ------------------------------------------------------------------ 每帧逻辑
@@ -234,7 +231,14 @@ func tick_status(delta: float) -> void:
 	if chill_t > 0.0:
 		chill_t -= delta
 		move_mult = minf(move_mult, chill_mult)
-	if _status_fx != null:
+	if burn_t > 0.0 or chill_t > 0.0:
+		# 第一吃到状态才补建覆盖层（画在纸偶之上，见 FXStatus）
+		if _status_fx == null:
+			_status_fx = FXStatus.new()
+			_status_fx.z_index = 1
+			_status_fx.radius = radius
+			_status_fx.height = _body_h
+			add_child(_status_fx)
 		_status_fx.burn = maxf(0.0, burn_t)
 		_status_fx.chill = maxf(0.0, chill_t)
 
