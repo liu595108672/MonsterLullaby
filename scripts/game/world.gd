@@ -5,10 +5,10 @@ extends Node2D
 
 const CELL := 80.0
 const MAX_ENEMIES := 110      # 普通敌人同屏上限：v0.20.2 从 150 下调（性能取舍，配合远敌回收场面上依旧够密）；精英与 BOSS 不受限
-const MAX_PICKUPS := 200      # 掉落上限：满员后新掉落并入最近的同类（不丢奖励），200 个节点比 300 省一截
+const MAX_PICKUPS := 120      # 掉落上限：满员后新掉落并入最近的同类（不丢奖励）。120 而不是更多：每个都是 节点+画布项+每帧 _process
 const MAX_PROJECTILES := 120  # 在场弹道上限：主要弹道（玩家武器/星盘）不受限，衍生的（回响/分裂）满了就舍弃
 # 同屏特效节点软上限：超了以后非关键特效（碎屑/火花/环）跳过生成。数值由画质分档驱动（见 _set_quality）
-const FX_MAX_TIERS := [240, 150, 90]
+const FX_MAX_TIERS := [240, 150, 90, 50]
 
 var hero_id := "knight"
 var max_enemies := MAX_ENEMIES   # 普通敌人上限（--cap=N 可临时改，验收用）
@@ -1100,8 +1100,8 @@ func _tick_hitstop() -> void:
 		_hitstop_cd_until = Time.get_ticks_msec() + HITSTOP_CD_MS
 
 
-## 画质分档采样：真实时钟统计帧率，连续 2 秒 <48fps 降一档、连续 6 秒 >57fps 升回一档。
-## 满场怪 + 满屏特效时逐级退（特效预算 → 大特效尺寸 → 尘埃/暗角整层），先把观感磨掉、保住帧率。
+## 画质分档采样：真实时钟统计帧率，连续 2 秒 <48fps 降一档（<30fps 立即降）、连续 6 秒 >57fps 升回一档。
+## 满场怪 + 满屏特效时逐级退（特效预算 → 大特效尺寸 → 尘埃/暗角整层 → 动画 20Hz），先把观感磨掉、保住帧率。
 func _sample_quality(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if _q_t0 <= 0:
@@ -1115,6 +1115,12 @@ func _sample_quality(_delta: float) -> void:
 	var fps := float(_q_frames) * 1000.0 / float(wall_ms)
 	_q_t0 = now
 	_q_frames = 0
+	# 已经压到帧率红线以下就别再等 2 秒观察期了（弱机爬坡期间每秒都是折磨）
+	if fps < 30.0 and _q_tier < FX_MAX_TIERS.size() - 1:
+		_q_low_t = 0.0
+		_q_high_t = 0.0
+		_set_quality(_q_tier + 1)
+		return
 	if fps < 48.0:
 		_q_low_t += float(wall_ms) / 1000.0
 		_q_high_t = 0.0
@@ -1130,7 +1136,7 @@ func _sample_quality(_delta: float) -> void:
 			_q_high_t = 0.0
 
 
-## 应用画质档位：只动观感参数（特效预算/尺寸/尘埃/暗角），不动伤害与判定
+## 应用画质档位：只动观感参数（特效预算/尺寸/尘埃/暗角/动画步长），不动伤害与判定
 func _set_quality(t: int) -> void:
 	_q_tier = t
 	match t:
@@ -1140,7 +1146,11 @@ func _set_quality(t: int) -> void:
 		2:
 			GameData.fx_scale = _q_fx_base * 0.4
 			_fx_size_mult = 0.7
-			_pose_step = 2   # 再降档：全场纸偶动画 30Hz（移动/攻击逻辑仍是 60Hz）
+			_pose_step = 2   # 全场纸偶动画 30Hz（移动/攻击逻辑仍是 60Hz）
+		3:
+			GameData.fx_scale = _q_fx_base * 0.25
+			_fx_size_mult = 0.55
+			_pose_step = 3   # 救急档：动画 20Hz，特效只剩读得懂的关键件
 		_:
 			GameData.fx_scale = _q_fx_base
 			_fx_size_mult = 1.0

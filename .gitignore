@@ -12,3 +12,6 @@ assets/sprites/backup/
 
 # 导出产物
 build/
+
+# 本地密钥与私人计划（cf_token 等，绝不入库）
+.zcode/

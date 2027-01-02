@@ -39,7 +39,7 @@ func setup(p_world: Node, pos: Vector2, p_damage: float, p_radius: float, p_dura
 	# 持续粒子发射器：领域里不断飘出余烬 / 水泡（收尾前停止发射）
 	var pt := CPUParticles2D.new()
 	pt.material = GameContent.fx_material()
-	pt.amount = maxi(1, int(22.0 * GameData.fx_scale))
+	pt.amount = maxi(1, int(14.0 * GameData.fx_scale))
 	pt.lifetime = 1.3
 	pt.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
 	pt.emission_sphere_radius = radius * 0.7

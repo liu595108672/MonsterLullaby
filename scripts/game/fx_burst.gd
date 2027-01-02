@@ -28,7 +28,7 @@ func setup(pos: Vector2, p_color: Color, p_radius: float, p_strong: bool = false
 	# 一次性粒子爆裂：火花朝四面八方飞散（CPUParticles2D，爆完随本节点一起释放）
 	var pt := CPUParticles2D.new()
 	pt.material = GameContent.fx_material()
-	pt.amount = maxi(1, int(float(44 if strong else 30) * GameData.fx_scale))
+	pt.amount = maxi(1, int(float(30 if strong else 20) * GameData.fx_scale))
 	pt.lifetime = 0.6
 	pt.one_shot = true
 	pt.explosiveness = 1.0

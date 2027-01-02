@@ -29,6 +29,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation="sensor_landscape"
+# Web 版关掉高分屏背衬（按 CSS 像素 1x 渲染，浏览器拉伸放大）：
+# 手机 3x DPR 时填充率是 9 倍像素——这是浏览器版"满屏特效就卡"的最大单项。
+# 代价：retina 屏上画面略软（水彩风无感）；桌面原生版不受影响（只覆盖 .web）。
+window/dpi/allow_hidpi.web=false
 
 [rendering]
 
