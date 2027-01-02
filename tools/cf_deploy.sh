@@ -85,13 +85,23 @@ mime() {
   *) echo "application/octet-stream" ;;
   esac
 }
-find "$DIR" -maxdepth 1 -type f ! -name '*.import' ! -name '*.tmp' | while read -r f; do
+find "$DIR" -maxdepth 1 -type f ! -name '*.import' ! -name '*.tmp' ! -name '*.gz' | while read -r f; do
   name="$(basename "$f")"
   up "${AUTH[@]}" -X PUT \
     "$API/accounts/$ACCOUNT_ID/r2/buckets/$BUCKET/objects/$name" \
     -H "Content-Type: $(mime "$f")" \
     --data-binary "@$f" | parse > /dev/null
   echo "-- $name ($(du -h "$f" | cut -f1 | tr -d '\t'))"
+  # pck 是 octet-stream，CF 边缘不压缩它：额外传一份 gzip（-9），Worker 按 Accept-Encoding 协商
+  if [ "${name##*.}" = "pck" ]; then
+    gzip -9 -c "$f" > "${f}.gz"
+    up "${AUTH[@]}" -X PUT \
+      "$API/accounts/$ACCOUNT_ID/r2/buckets/$BUCKET/objects/$name.gz" \
+      -H "Content-Type: application/octet-stream" \
+      --data-binary "@${f}.gz" | parse > /dev/null
+    echo "-- $name.gz ($(du -h "${f}.gz" | cut -f1 | tr -d '\t'))"
+    rm -f "${f}.gz"
+  fi
 done
 fi
 
